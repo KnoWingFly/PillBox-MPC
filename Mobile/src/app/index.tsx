@@ -29,7 +29,7 @@ import { SettingsTab } from '@/components/pillbox/settings-tab';
 import { BackHeader } from '@/components/ui/back-header';
 import { TabBar, type TabKey } from '@/components/pillbox/tab-bar';
 import { makeToast, Toast, type ToastData } from '@/components/pillbox/toast';
-import { LoadErrorBox } from '@/components/pillbox/ui';
+import { Button, LoadErrorBox } from '@/components/pillbox/ui';
 import * as tokens from '@/theme/tokens';
 import { useAuth } from '@/hooks/use-auth';
 import { useBackendHealth } from '@/hooks/use-backend-health';
@@ -165,14 +165,7 @@ function PillboxGate() {
   if (devices.pillboxes === null) {
     return (
       <SafeAreaView style={{ flex: 1 }} className="items-center justify-center gap-4 bg-canvas px-6">
-        {devices.loadError ? (
-          <LoadErrorBox
-            text={`${D.listLoadError}${__DEV__ ? D.devServer(api.BASE_URL) : ''}`}
-            onRetry={() => void devices.refresh()}
-          />
-        ) : (
-          <ActivityIndicator color={tokens.colors.primary.DEFAULT} />
-        )}
+        {devices.loadError ? <ListLoadError onRetry={() => void devices.refresh()} /> : <ActivityIndicator color={tokens.colors.primary.DEFAULT} />}
       </SafeAreaView>
     );
   }
@@ -197,28 +190,52 @@ function PillboxGate() {
   );
 }
 
+/**
+ * The pillbox list could not be loaded and none is saved on this phone (first sign-in while the
+ * server is unreachable). The list poll keeps retrying; signing out stays possible.
+ */
+function ListLoadError({ onRetry }: { onRetry: () => void }) {
+  const { signOut } = useAuth();
+  const confirm = useConfirmDialog();
+  return (
+    <View className="w-full max-w-md gap-3">
+      <LoadErrorBox text={`${D.listLoadError}${__DEV__ ? D.devServer(api.BASE_URL) : ''}`} onRetry={onRetry} />
+      <Button label={D.signOutConfirm} icon="log-out-outline" variant="ghost" onPress={() => confirm.ask(signOutRequest(signOut))} />
+      {confirm.dialog}
+    </View>
+  );
+}
+
+/** One "Are you sure?" dialog for a full-screen state: `ask` opens it, `dialog` renders it. */
+function useConfirmDialog() {
+  const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!request || busy) return;
+    setBusy(true);
+    try {
+      await request.onConfirm();
+    } finally {
+      setBusy(false);
+      setRequest(null);
+    }
+  };
+  return {
+    ask: setRequest,
+    dialog: <ConfirmDialog request={request} busy={busy} onConfirm={() => void run()} onCancel={() => setRequest(null)} />,
+  };
+}
+
 /** Full-screen "Belum ada pillbox": pair or join one, or sign out. */
 function NeedsPairingScreen({ onCarry }: { onCarry: (carry: Carry) => void }) {
   const devices = useDevices();
   const { signOut } = useAuth();
   const { showToast, toastNode } = useToast();
-  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const [busy, setBusy] = useState(false);
+  const confirm = useConfirmDialog();
   const handleConnected = useConnectedHandler(onCarry, showToast);
   const handleJoined = useJoinedHandler();
   const [joinOpen, setJoinOpen] = useState(false);
   const { myDeviceIds, findExisting } = pairingLookups(devices);
-
-  const runConfirm = async () => {
-    if (!confirm || busy) return;
-    setBusy(true);
-    try {
-      await confirm.onConfirm();
-    } finally {
-      setBusy(false);
-      setConfirm(null);
-    }
-  };
 
   return (
     <View className="flex-1 bg-canvas">
@@ -230,7 +247,7 @@ function NeedsPairingScreen({ onCarry }: { onCarry: (carry: Carry) => void }) {
           myDeviceIds={myDeviceIds}
           onUnhide={() => void devices.unhideAll()}
           hiddenCount={devices.hidden.length}
-          onSignOut={() => setConfirm(signOutRequest(signOut))}
+          onSignOut={() => confirm.ask(signOutRequest(signOut))}
           onJoinWithCode={api.USE_MOCK ? undefined : () => setJoinOpen(true)}
           extra={<ProfilesWithoutPillboxCard />}
         />
@@ -243,7 +260,7 @@ function NeedsPairingScreen({ onCarry }: { onCarry: (carry: Carry) => void }) {
         }}
         onClose={() => setJoinOpen(false)}
       />
-      <ConfirmDialog request={confirm} busy={busy} onConfirm={() => void runConfirm()} onCancel={() => setConfirm(null)} />
+      {confirm.dialog}
       {toastNode}
     </View>
   );
@@ -285,7 +302,9 @@ function PillboxDashboard({
 
   const [device, setDevice] = useState<DeviceStatus | null>(null);
   const [connectionBusy, setConnectionBusy] = useState(false);
-  const [dashboardError, setDashboardError] = useState(false);
+  // Status and schedule load independently: one failing leaves the other (and every tab) usable.
+  const [deviceError, setDeviceError] = useState(false);
+  const [scheduleError, setScheduleError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [seenPairRequest, setSeenPairRequest] = useState<string | null>(null);
@@ -389,29 +408,50 @@ function PillboxDashboard({
   // Status answers can arrive out of order (a slow poll after a push): only the newest is applied.
   const statusGen = useRef(0);
 
+  /** Fetches the pillbox status and its schedule side by side; one failing does not drop the other. */
+  const fetchDashboard = async () => {
+    const generation = ++statusGen.current;
+    const [status, slots] = await Promise.allSettled([
+      trackHealth(api.getDeviceStatus()),
+      trackHealth(api.getSchedules()),
+    ]);
+    return { generation, status, slots };
+  };
+
+  /**
+   * Applies a fetch. Returns the first failure that still needs reporting (undefined when both
+   * loaded, or when the pillbox is gone and the list is being reloaded instead).
+   */
+  const applyDashboard = ({ generation, status, slots }: Awaited<ReturnType<typeof fetchDashboard>>, keepDraft: boolean): unknown => {
+    const failure = status.status === 'rejected' ? status.reason : slots.status === 'rejected' ? slots.reason : undefined;
+    if (failure !== undefined && pillboxGone(failure)) {
+      void devices.refresh(); // unpaired elsewhere (or by another caregiver): reload the list
+      return undefined;
+    }
+    if (status.status === 'fulfilled') {
+      if (generation === statusGen.current) setDevice(status.value);
+      setDeviceError(false);
+    } else setDeviceError(true);
+    if (slots.status === 'fulfilled') {
+      setSavedSlots(slots.value);
+      if (!keepDraft) setDraftSlots(slots.value);
+      setScheduleError(false);
+    } else setScheduleError(true);
+    return failure;
+  };
+
+  const loadDashboard = async (keepDraft: boolean) => applyDashboard(await fetchDashboard(), keepDraft);
+
   // Initial load from the data layer. Pairing or switching pillboxes remounts the dashboard instead.
   useEffect(() => {
     let cancelled = false;
-    const generation = ++statusGen.current;
-    trackHealth(Promise.all([api.getDeviceStatus(), api.getSchedules()]))
-      .then(([status, slots]) => {
-        if (cancelled) return;
-        setDashboardError(false);
-        if (generation === statusGen.current) setDevice(status);
-        setSavedSlots(slots);
-        setDraftSlots(slots);
-        perfLoginStep('first_screen_data_loaded');
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        if (pillboxGone(err)) {
-          void devices.refresh(); // unpaired elsewhere (or by another caregiver): reload the list
-          return;
-        }
-        setDashboardError(true);
-        // An unreachable server is already explained by the banner.
-        if (!api.isServerUnreachable(err)) setToast(makeToast(failMessage(D.deviceLoadFailed, err), 'error'));
-      });
+    void fetchDashboard().then((result) => {
+      if (cancelled) return;
+      const err = applyDashboard(result, false);
+      if (err === undefined) perfLoginStep('first_screen_data_loaded');
+      // An unreachable server is already explained by the banner.
+      else if (!api.isServerUnreachable(err)) setToast(makeToast(failMessage(D.deviceLoadFailed, err), 'error'));
+    });
     refreshAdherence();
     return () => {
       cancelled = true;
@@ -420,6 +460,17 @@ function PillboxDashboard({
     // re-running on its changes would refetch on every list poll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The server answers again after an outage (e.g. the app was opened offline from the saved
+  // pillbox list): reload whatever failed meanwhile, keeping an unsaved schedule draft.
+  const wasUnreachable = useRef(false);
+  useEffect(() => {
+    const recovered = wasUnreachable.current && !health.unreachable;
+    wasUnreachable.current = health.unreachable;
+    if (recovered && (deviceError || scheduleError)) void fetchDashboard().then((result) => applyDashboard(result, true));
+    // Reacts to the health flag only; the error flags are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [health.unreachable]);
 
   // Backend mode: online/offline, battery and last sync change on the device side. The backend
   // pushes them when they change; this poll is the fallback (slow while the socket is live, paused
@@ -498,7 +549,7 @@ function PillboxDashboard({
   // PEMANTAU sees the schedule read-only (the backend refuses their writes anyway).
   const canEditSchedule = api.USE_MOCK || canEdit(devices.active?.myRole ?? null);
   // While the server is unreachable the pillbox state is unknown, not "missed": the banner says so.
-  const deviceTone = health.unreachable ? null : device ? deviceLook(device, now).tone : dashboardError ? 'missed' : null;
+  const deviceTone = health.unreachable ? null : device ? deviceLook(device, now).tone : deviceError ? 'missed' : null;
   const scheduleTzLabel = timezoneLabel(insights.clock?.timezone ?? AppConfig.fallbackTimezone);
   // Time of day as the pillbox sees it: doses are due and missed by this clock, not the phone's.
   const pillboxNowMs = pillboxNow(device, now);
@@ -511,20 +562,6 @@ function PillboxDashboard({
   };
 
   /** Reloads device status + schedules (retry, pull to refresh). `keepDraft` leaves unsaved edits alone. */
-  const loadDashboard = async (keepDraft: boolean) => {
-    const generation = ++statusGen.current;
-    try {
-      const [status, slots] = await trackHealth(Promise.all([api.getDeviceStatus(), api.getSchedules()]));
-      if (generation === statusGen.current) setDevice(status);
-      setSavedSlots(slots);
-      if (!keepDraft) setDraftSlots(slots);
-      setDashboardError(false);
-    } catch (err) {
-      if (pillboxGone(err)) void devices.refresh();
-      else setDashboardError(true);
-    }
-  };
-
   const finishConnect = useConnectedHandler(onCarry, showToast);
   const handleConnected = async (result: ConnectPillboxResult) => {
     setAddOpen(false);
@@ -610,7 +647,8 @@ function PillboxDashboard({
   };
 
   const handleRetryDashboard = () => {
-    setDashboardError(false);
+    setDeviceError(false);
+    setScheduleError(false);
     void loadDashboard(draftDirty);
   };
 
@@ -892,7 +930,7 @@ function PillboxDashboard({
                   userName={user?.full_name ?? null}
                   pillbox={devices.active}
                   device={device}
-                  deviceLoadError={dashboardError}
+                  deviceLoadError={deviceError}
                   onRetryDevice={handleRetryDashboard}
                   adherence={adherence}
                   insights={insights}
@@ -914,7 +952,7 @@ function PillboxDashboard({
                   selectedId={selectedSlotId}
                   onSelect={(id) => setSelectedSlotId((current) => (current === id ? null : id))}
                   onChangeSlot={handleChangeSlot}
-                  loadError={dashboardError}
+                  loadError={scheduleError}
                   onRetry={handleRetryDashboard}
                   now={pillboxNowMs}
                   timezoneLabel={scheduleTzLabel}
@@ -957,7 +995,7 @@ function PillboxDashboard({
                   canEditDevice={api.USE_MOCK || canEdit(devices.active?.myRole ?? null)}
                   connectionBusy={connectionBusy}
                   now={now}
-                  loadError={dashboardError}
+                  loadError={deviceError}
                   onRetry={handleRetryDashboard}
                   onToggleConnection={handleToggleConnection}
                   refreshing={refreshing}
