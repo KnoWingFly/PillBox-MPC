@@ -5,7 +5,7 @@ Python 3.11+, PySide6 GUI, SQLite local buffer, `requests` for HTTP, `segno` for
 ## Commands (from README.md; this folder uses pip + venv, not uv)
 - Setup once: `python -m venv .venv` then `.venv/bin/pip install -r requirements.txt`
 - Run: `.venv/bin/python main.py` (default pillbox) or `.venv/bin/python main.py --profile pb2` (another independent pillbox; profiles: default, pb2, pb3, pb4)
-- Test: `.venv/bin/pytest` (config in `pytest.ini`, `testpaths = tests`). All tests pass as of 3 Nov 2026 (the three stale ones were updated). Tests are pure Python; for anything that needs Qt use `QT_QPA_PLATFORM=offscreen`.
+- Test: `.venv/bin/pytest` (config in `pytest.ini`, `testpaths = tests`). 121 tests pass as of 3 Dec 2026, and CI (`.github/workflows/ci.yml`) runs them on every push and PR. On Windows the venv paths are `.venv/Scripts/` instead of `.venv/bin/`. Tests are pure Python; for anything that needs Qt use `QT_QPA_PLATFORM=offscreen`.
 - Backend location: `PILLCARE_BACKEND_URL` (default `http://localhost:8000`). Registration reads the provisioning token from `PILLCARE_PROVISIONING_TOKEN`, `SmartDevice/.env` or `../Backend/.env`.
 
 ## Layout (match it; do not mass-move)
