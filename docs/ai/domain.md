@@ -51,7 +51,7 @@ App labels: OWNER = "Pemilik", ADMIN = "Pengelola", PEMANTAU = "Pemantau" (`Mobi
 ## Notifications
 - Types: DOSE_LATE, DOSE_MISSED, DOSE_TAKEN, DEVICE_OFFLINE, DEVICE_ONLINE, LOW_BATTERY, UNSCHEDULED_OPEN. Severity: INFO, WARNING, CRITICAL.
 - One notification per incident per caregiver: unique (`event_key`, `user_id`), e.g. `DOSE_MISSED:<telemetry_log_id>`.
-- Per caregiver and elderly, `notification_preferences` controls channels (push, WhatsApp) and event kinds. `notify_on_missed` must always be true (DB check + `422 MISSED_NOTIFICATION_CANNOT_BE_DISABLED`).
+- Per caregiver and elderly, `notification_preferences` controls channels and event kinds. Only push is delivered; the WhatsApp columns (`whatsapp_enabled`, `whatsapp_number`) exist but nothing sends WhatsApp yet, and the app has no field for them. `notify_on_missed` must always be true (DB check + `422 MISSED_NOTIFICATION_CANNOT_BE_DISABLED`).
 - `message` is localized to the recipient (`users.interface_language` ID/EN). Never build user-facing messages with inline literals; use a message catalog.
 - Offline alert after `device_offline_after_minutes` (default 10, range 1-1440). Low-battery alerts are de-duplicated with `devices.low_battery_notified_at`.
 - Tabs in the app: ALL, LATE_MISSED, RESOLVED. A resolved notification stores who/when/note.

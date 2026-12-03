@@ -328,3 +328,35 @@ export async function loadHiddenPillboxIds(userId: string): Promise<string[]> {
 export async function clearHiddenPillboxIds(userId: string): Promise<void> {
   await AsyncStorage.removeItem(hiddenKey(userId)).catch(() => undefined);
 }
+
+// --- last known list (offline start) -------------------------------------------------
+// The pillbox list as the server last sent it, so the dashboard still opens when the server
+// cannot be reached on start-up (DevicesProvider). Names and ids only: no secrets, no health data.
+
+const listKey = (userId: string) => `pillcare.pillbox_list.${userId}`;
+
+function isPillbox(value: unknown): value is Pillbox {
+  const p = value as Partial<Pillbox> | null;
+  return typeof p?.id === 'string' && typeof p.code === 'string' && typeof p.name === 'string';
+}
+
+export async function saveLastKnownPillboxes(userId: string, list: readonly Pillbox[]): Promise<void> {
+  if (USE_MOCK) return;
+  await AsyncStorage.setItem(listKey(userId), JSON.stringify(list)).catch(() => undefined);
+}
+
+/**
+ * The saved list, or null when there is none. Connectivity is not known while the server is
+ * unreachable, so every pillbox reads as offline (its last signal time stays).
+ */
+export async function loadLastKnownPillboxes(userId: string): Promise<Pillbox[] | null> {
+  if (USE_MOCK) return null;
+  try {
+    const raw = await AsyncStorage.getItem(listKey(userId));
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter(isPillbox).map((p) => ({ ...p, online: false }));
+  } catch {
+    return null;
+  }
+}

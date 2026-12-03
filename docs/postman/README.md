@@ -4,12 +4,10 @@ Referensi lengkap seluruh endpoint HTTP PillCare dalam format Postman Collection
 
 | File | Isi |
 |---|---|
-| `PillCare.postman_collection.json` | 72 request dalam 14 folder: 56 operasi backend FastAPI, 14 operasi server auth, dan 2 request di folder *Access control demo* |
+| `PillCare.postman_collection.json` | 81 request dalam 14 folder: 65 operasi backend FastAPI, 14 operasi server auth, dan 2 request di folder *Access control demo* |
 | `PillCare-Local.postman_environment.json` | Environment lokal: URL server dan variabel rahasia (kosong) |
 
-> **Status per 24 Nov 2026.** Backend saat ini punya 57 operasi HTTP. Satu belum masuk koleksi: `DELETE /api/v1/devices/{device_id}/alarm` (hentikan alarm, ditambahkan pada perbaikan *robustness hardening*). Tambahkan ke folder *Devices* bila koleksi diperbarui.
->
-> Fitur Roles (24 Nov, belum di-commit) menambah 6 operasi yang juga belum ada di koleksi: `PUT /elderly/{id}/caregivers/{caregiver_id}`, `POST`/`GET /elderly/{id}/invitations`, `DELETE /elderly/{id}/invitations/{invitation_id}`, `POST /invitations/preview`, `POST /invitations/accept`. Bentuk request dan error ada di `docs/ROLES_FEATURE_PLAN.md`, "Baris API list yang perlu ditambahkan".
+> **Status per 3 Des 2026.** Semua 65 operasi backend ada di koleksi (dicocokkan dengan `app.openapi()`). Tambahan 3 Des: *Devices › Stop alarm*, *Mute pillbox*, *Unmute pillbox*; folder *Caregivers & Roles*: ubah akses dan 5 request undangan berkode; *Provisioning › Factory reset device*. *Add caregiver* (undangan lewat email) dihapus karena route-nya sudah tidak ada. Contoh *List devices* (`is_muted`, pagination), *List caregivers* (objek halaman), *Unpair device* (`purge_my_notifications`), filter `device_id` di notifikasi, dan `remember` di login ikut diperbarui.
 
 ## Memakai koleksi
 
@@ -23,10 +21,10 @@ Referensi lengkap seluruh endpoint HTTP PillCare dalam format Postman Collection
    | `device_pin` | PIN 4 digit perangkat (untuk pairing, join, kalibrasi, buka ulang kompartemen) |
    | `device_key` | Secret perangkat (folder *Device Protocol*). Terisi otomatis oleh *Provision device* |
    | `provisioning_token` | Token provisioning server (folder *Provisioning*) |
-   | `invitee_email` | Email caregiver lain untuk *Add caregiver* |
 
 3. Jalankan **Authentication › Log in** sebagai akun utama. Jalankan **Devices › List devices** lalu **Schedules › List slot schedules** untuk mengisi otomatis `device_id` dan `schedule_id` milik akun utama.
-4. Untuk demo isolasi akses, isi akun kedua pada `other_caregiver_email` dan `other_caregiver_password`, lalu jalankan **Access control demo › Log in as unrelated caregiver** diikuti **Try to update the first caregiver schedule**. Hasil yang diharapkan: `404 NOT_FOUND`; token akun kedua disimpan terpisah sehingga token utama tetap aktif. Jangan join akun kedua ke lansia target karena itu mengubah skenario menjadi anggota read-only (PEMANTAU), yang semestinya mendapat `403 FORBIDDEN` saat mengubah jadwal.
+4. Untuk demo undangan anggota keluarga: **Caregivers & Roles › Create invitation code** (akun utama) menyimpan `invitation_code`. Login sebagai akun kedua, lalu jalankan **Preview invitation code** dan **Accept invitation code**. Kembali ke akun utama, **List caregivers** mengisi `caregiver_id` dengan anggota non-OWNER pertama untuk **Change caregiver role** atau **Remove caregiver**.
+5. Untuk demo isolasi akses, isi akun kedua pada `other_caregiver_email` dan `other_caregiver_password`, lalu jalankan **Access control demo › Log in as unrelated caregiver** diikuti **Try to update the first caregiver schedule**. Hasil yang diharapkan: `404 NOT_FOUND`; token akun kedua disimpan terpisah sehingga token utama tetap aktif. Jangan join akun kedua ke lansia target karena itu mengubah skenario menjadi anggota read-only (PEMANTAU), yang semestinya mendapat `403 FORBIDDEN` saat mengubah jadwal.
 
 Deskripsi koleksi (tab *Overview*) memuat autentikasi, konvensi, format error, alur umum, dan kanal WebSocket.
 
@@ -42,7 +40,7 @@ Koleksi awalnya dibangkitkan dari `app.openapi()` backend oleh skrip `build_post
 
 | Prinsip | Penerapan | Rujukan |
 |---|---|---|
-| Kelengkapan dan kejelasan adalah masalah dokumentasi paling berat | 70 dari 71 operasi tercakup (lihat status di atas); setiap request mencantumkan tujuan, hak akses, aturan bisnis, dan tabel error | Uddin & Robillard (2015) |
+| Kelengkapan dan kejelasan adalah masalah dokumentasi paling berat | 79 dari 79 operasi tercakup (65 backend, 14 server auth); setiap request mencantumkan tujuan, hak akses, aturan bisnis, dan tabel error | Uddin & Robillard (2015) |
 | Contoh pemakaian mempercepat pemakaian REST API | Setiap request punya body contoh terisi dan contoh respons sukses serta error | Sohan et al. (2017); Robillard & DeLine (2011) |
 | Dokumentasi maksud dan pemetaan skenario | Deskripsi folder menjelaskan konsep (penilaian dosis, sinkronisasi konfigurasi, peran); deskripsi koleksi memuat alur umum | Robillard & DeLine (2011) |
 | Hindari dokumentasi usang, tidak konsisten, dan bertele-tele | Awalnya dibangkitkan dari OpenAPI, kini dicocokkan manual ke route (lihat *Memperbarui koleksi*); satu request per operasi, varian ditaruh sebagai contoh respons; error umum (401) dijelaskan sekali di tingkat koleksi | Uddin & Robillard (2015); Aghajani et al. (2019) |

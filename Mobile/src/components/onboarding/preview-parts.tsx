@@ -7,14 +7,10 @@ import * as tokens from '@/theme/tokens';
 
 import { Icon, type IconName } from '../pillbox/ui';
 
-/** Rounded tinted frame around an illustration; read by screen readers as one image. */
+/** Wrapper around an illustration; read by screen readers as one image. */
 export function PreviewFrame({ children }: { children: ReactNode }) {
   return (
-    <View
-      className="gap-3 rounded-3xl bg-primary-light p-4"
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={Strings.onboarding.previewA11y}>
+    <View accessible accessibilityRole="image" accessibilityLabel={Strings.onboarding.previewA11y}>
       {children}
     </View>
   );
@@ -23,7 +19,7 @@ export function PreviewFrame({ children }: { children: ReactNode }) {
 /** White card inside a preview. */
 export function PreviewCard({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <View className={`gap-3 rounded-2xl bg-surface p-3 ${className}`} style={{ boxShadow: tokens.shadow.card }}>
+    <View className={`gap-4 rounded-2xl bg-surface p-4 ${className}`} style={{ boxShadow: tokens.shadow.card }}>
       {children}
     </View>
   );

@@ -59,6 +59,8 @@ const breakpoints = { md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const shadow = {
   card: '0px 1px 3px rgba(15, 23, 42, 0.08)',
   raised: '0px 6px 16px rgba(15, 23, 42, 0.16)',
+  /** Keyboard focus ring. Teal with low alpha so it reads on white and on the brand panel. */
+  focus: '0 0 0 3px rgba(15, 118, 110, 0.18)',
 };
 
 module.exports = { colors, spacing, radius, fontSize, shadow, breakpoints };

@@ -19,7 +19,18 @@ function limit(max: string | undefined, maxDefault: number, windowMinutes: strin
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
+/** Set by Vercel on its own network; a client cannot forge it there (Vercel overwrites it). */
+const VERCEL_CLIENT_IP_HEADER = 'x-vercel-forwarded-for';
+
 export const serverConfig = {
+  /**
+   * Header that carries the caller's IP, set by the platform or proxy in front of this server and
+   * never passed through from the client. Unset: Vercel's header on Vercel, otherwise none, and
+   * per-IP limits are skipped (per-email limits still apply). Behind your own proxy set it to the
+   * header that proxy overwrites (for example x-real-ip). Audit S4.
+   */
+  clientIpHeader:
+    process.env.CLIENT_IP_HEADER?.trim().toLowerCase() || (process.env.VERCEL ? VERCEL_CLIENT_IP_HEADER : null),
   /**
    * A session (refresh-token family) ends this long after sign-in, however often it is refreshed:
    * rotation keeps the first token's expiry (Mobile/BACKEND_HANDOFF.md item 9).

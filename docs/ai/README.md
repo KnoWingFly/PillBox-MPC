@@ -49,5 +49,5 @@ Where the Backend (FastAPI) is hosted, and the device secret label in the mockup
 Project-wide status, open bugs and the to-do list: `docs/PROJECT_STATUS.md`.
 
 ## Contract and schema links
-- API list: https://docs.google.com/spreadsheets/d/1VNqQSYk_syjNwLWFM7MFgtgstKPlbYqLhLAHlUGMuKk/edit?usp=sharing (copied from a PDF line break, open it to confirm)
+- API list: https://docs.google.com/spreadsheets/d/1VNqQSYk_syjNwLWFM7MFgtgstKPlbYqLhLAHlUGMuKk/edit?usp=sharing (read successfully on 3 Dec 2026)
 - ERD: https://dbdiagram.io/d/Pillbox-ERD-v2-6ab495070f25a52d01f0612b

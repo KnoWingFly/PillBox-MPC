@@ -62,7 +62,6 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn} redirectTo={signedOutHome}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="explore" />
         <Stack.Screen name="elderly/index" />
         <Stack.Screen name="elderly/new" />
         <Stack.Screen name="elderly/[id]/edit" />
@@ -70,12 +69,12 @@ function RootNavigator() {
         <Stack.Screen name="elderly/[id]/members" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn} redirectTo="/">
-        <Stack.Screen name="onboarding" />
-        <Stack.Screen name="auth/login" />
-        <Stack.Screen name="auth/register" />
-        <Stack.Screen name="auth/google-callback" />
-        <Stack.Screen name="auth/forgot-password" />
-        <Stack.Screen name="auth/reset-password" />
+        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/login" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/register" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/google-callback" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/forgot-password" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/reset-password" options={{ animation: 'fade' }} />
       </Stack.Protected>
     </Stack>
   );

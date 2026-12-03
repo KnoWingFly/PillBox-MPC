@@ -3,7 +3,7 @@
 FastAPI + async SQLAlchemy 2 + Supabase Postgres. Serves the caregiver app (REST) and the smart pillbox (REST and WebSocket), and runs two in-process background tasks: device presence and the missed-dose rules engine.
 
 - Device protocol for the SmartDevice team: [`../docs/DEVICE_CONTRACT.md`](../docs/DEVICE_CONTRACT.md)
-- OpenAPI docs while running: http://localhost:8000/docs
+- OpenAPI docs while running: http://localhost:8000/docs (off when `ENVIRONMENT=production` unless `API_DOCS_ENABLED=true`)
 
 ## Layout
 

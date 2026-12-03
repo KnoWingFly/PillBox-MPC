@@ -1,218 +1,269 @@
+"""Vector unit-dose sachets: the pouch itself, the stack inside a chamber and the drag ghost.
+
+Drawn rather than photographed so the edges stay clean at every size and screen scale (a
+cut-out photo frays at the edges). Proportions follow the AI reference photo of a pharmacy
+sachet: matte white pouch, crimped (pinked) seals, a teal print band, a label and one round
+tablet pressing through the foil.
+"""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QRectF, QPointF
-from PySide6.QtGui import (
-    QPainter, QColor, QPen, QBrush, QLinearGradient, QFont, QPixmap
-)
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+
+from smart_pillbox.gui import styles
+
+DEFAULT_MEDICATION = "Amlodipine 5mg"
+EMPTY_TEXT = "KOSONG\nperlu diisi"
+
+ASPECT = 0.80                 # sachet width / height
+_SEAL = 0.10                  # seal height, fraction of the sachet height
+_TEETH = 14                   # pinked teeth across a seal edge
+_NOTCH = 0.05                 # tear notch depth, fraction of the width
+_BAND_Y, _BAND_H = 0.15, 0.045
+_LABEL_Y, _LABEL_H, _LABEL_W = 0.24, 0.23, 0.80
+_TABLET_Y, _TABLET_D = 0.70, 0.30
+_STACK_SHIFT = 4.0            # px each sachet below the top one peeks out
+_STACK_MAX_LAYERS = 4        # sachets drawn in a stack; more would only add noise
+_NAME_MIN_PX = 6
+_GLOW_LAYERS = 5
+_DRAG_DPR = 2.0               # the drag ghost is rendered at 2x so it stays sharp
+
+
+def fit_rect(size, rect: QRectF) -> QRectF:
+    """`rect` shrunk to the aspect ratio of `size` (anything with width()/height()), centred."""
+    scale = min(rect.width() / size.width(), rect.height() / size.height())
+    width, height = size.width() * scale, size.height() * scale
+    return QRectF(rect.center().x() - width / 2, rect.center().y() - height / 2, width, height)
+
+
+def _pinked_edge(path: QPainterPath, x0: float, x1: float, y: float, depth: float, teeth: int) -> None:
+    """Zigzag from x0 to x1 along y (teeth pointing away by `depth`, sign gives the side)."""
+    step = (x1 - x0) / teeth
+    for i in range(teeth):
+        path.lineTo(QPointF(x0 + (i + 0.5) * step, y - depth))
+        path.lineTo(QPointF(x0 + (i + 1) * step, y))
+
+
+def _outline(r: QRectF) -> QPainterPath:
+    """Pouch outline: pinked top and bottom, straight sides, a small tear notch on the left."""
+    tooth = r.height() * 0.018
+    path = QPainterPath(QPointF(r.left(), r.top() + tooth))
+    _pinked_edge(path, r.left(), r.right(), r.top() + tooth, tooth, _TEETH)
+    path.lineTo(QPointF(r.right(), r.bottom() - tooth))
+    _pinked_edge(path, r.right(), r.left(), r.bottom() - tooth, -tooth, _TEETH)
+    path.closeSubpath()
+    notch = QPainterPath()
+    seal_mid = r.top() + r.height() * _SEAL * 0.55
+    depth = r.width() * _NOTCH
+    notch.moveTo(QPointF(r.left() - 1, seal_mid - depth))
+    notch.lineTo(QPointF(r.left() + depth, seal_mid))
+    notch.lineTo(QPointF(r.left() - 1, seal_mid + depth))
+    notch.closeSubpath()
+    return path.subtracted(notch)
 
 
 class SachetGraphic:
-    """Procedural vector renderer for realistic unit-dose medication sachets,
-    translucent ghost dragging pixmaps, and adaptive chamber stack visualization.
-    """
+    """Static painters; every method leaves the painter state as it found it."""
+
+    @staticmethod
+    def sachet_rect(area: QRectF) -> QRectF:
+        """The largest sachet that fits in `area`."""
+        return fit_rect(QRectF(0, 0, ASPECT, 1.0), area)
 
     @staticmethod
     def draw_sachet(
         painter: QPainter,
         rect: QRectF,
-        medication_name: str = "Amlodipine 5mg",
+        medication_name: str = DEFAULT_MEDICATION,
         is_elevated: bool = False,
         opacity: float = 1.0,
     ) -> None:
-        """Draws a realistic unit-dose blister/pouch with heat-seal grooves and medication print."""
+        """One sachet, fitted into `rect` (keeps its own aspect ratio)."""
+        r = SachetGraphic.sachet_rect(rect)
+        w, h = r.width(), r.height()
+        outline = _outline(r)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         painter.setOpacity(opacity)
 
-        # Drop shadow if elevated/dragged
-        if is_elevated:
-            shadow_rect = rect.translated(0, 4)
+        if is_elevated:  # soft drop shadow: the sachet is lifted off the surface
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(0, 0, 0, 70))
-            painter.drawRoundedRect(shadow_rect, 6, 6)
+            for i in range(3, 0, -1):
+                painter.setBrush(QColor(0, 0, 0, 22))
+                painter.drawPath(outline.translated(0, 2 + i * 1.5))
 
-        # 1. Pouch translucent body gradient
-        body_grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        body_grad.setColorAt(0.0, QColor(245, 250, 255, 230))
-        body_grad.setColorAt(0.5, QColor(225, 238, 250, 210))
-        body_grad.setColorAt(1.0, QColor(210, 225, 240, 220))
+        # Pouch: matte foil, brighter in the middle where it bulges.
+        foil = QLinearGradient(r.topLeft(), r.topRight())
+        foil.setColorAt(0.0, QColor(styles.SACHET_FOIL_EDGE))
+        foil.setColorAt(0.18, QColor(styles.SACHET_FOIL_LIGHT))
+        foil.setColorAt(0.55, QColor(styles.SACHET_FOIL_MID))
+        foil.setColorAt(0.85, QColor(styles.SACHET_FOIL_LIGHT))
+        foil.setColorAt(1.0, QColor(styles.SACHET_FOIL_EDGE))
+        painter.setPen(QPen(QColor(styles.SACHET_OUTLINE), 1.0))
+        painter.setBrush(foil)
+        painter.drawPath(outline)
 
-        painter.setPen(QPen(QColor(160, 185, 210, 220), 1.2))
-        painter.setBrush(body_grad)
-        painter.drawRoundedRect(rect, 5, 5)
+        painter.setClipPath(outline)
+        seal_h = h * _SEAL
+        for top in (r.top(), r.bottom() - seal_h):
+            seal = QRectF(r.left(), top, w, seal_h)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(styles.SACHET_SEAL))
+            painter.drawRect(seal)
+            ridge = QColor(styles.SACHET_RIDGE)
+            painter.setPen(QPen(ridge, max(0.6, w / 160)))
+            x = seal.left() + w / 40
+            while x < seal.right():  # heat-seal ridges
+                painter.drawLine(QPointF(x, seal.top() + seal_h * 0.2), QPointF(x, seal.bottom() - seal_h * 0.2))
+                x += w / 22
+        # Shadow where the pouch swells below the top seal, and above the bottom seal.
+        for y0, y1 in ((r.top() + seal_h, r.top() + seal_h + h * 0.05), (r.bottom() - seal_h, r.bottom() - seal_h - h * 0.04)):
+            shade = QLinearGradient(QPointF(0, y0), QPointF(0, y1))
+            shade.setColorAt(0.0, QColor(0, 0, 0, 26))
+            shade.setColorAt(1.0, QColor(0, 0, 0, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(shade)
+            painter.drawRect(QRectF(r.left(), min(y0, y1), w, abs(y1 - y0)))
 
-        # 2. Top and bottom crimped heat-seal bands
-        seal_height = max(7.0, rect.height() * 0.12)
-        top_seal = QRectF(rect.x() + 1, rect.y() + 1, rect.width() - 2, seal_height)
-        bottom_seal = QRectF(rect.x() + 1, rect.bottom() - seal_height - 1, rect.width() - 2, seal_height)
+        # Teal print band.
+        band = QRectF(r.left() + w * 0.08, r.top() + h * _BAND_Y, w * 0.84, h * _BAND_H)
+        painter.setBrush(QColor(styles.SACHET_BAND))
+        painter.drawRoundedRect(band, band.height() / 2, band.height() / 2)
 
-        seal_brush = QBrush(QColor(190, 210, 230, 160))
+        # Label: medication name and two lines of fine print.
+        label = QRectF(r.center().x() - w * _LABEL_W / 2, r.top() + h * _LABEL_Y, w * _LABEL_W, h * _LABEL_H)
+        painter.setPen(QPen(QColor(styles.SACHET_LABEL_EDGE), 0.8))
+        painter.setBrush(QColor(styles.SACHET_LABEL))
+        painter.drawRoundedRect(label, 3, 3)
+        painter.setPen(QColor(styles.SACHET_INK))
+        name_rect = QRectF(label.left() + 3, label.top() + label.height() * 0.08, label.width() - 6, label.height() * 0.5)
+        name = medication_name or DEFAULT_MEDICATION
+        size = max(_NAME_MIN_PX, round(h * 0.075))
+        painter.setFont(styles.font(styles.FONT_UI, size, bold=True))
+        while size > _NAME_MIN_PX and painter.fontMetrics().horizontalAdvance(name) > name_rect.width():
+            size -= 1  # shrink to fit before eliding, so the dose stays readable
+            painter.setFont(styles.font(styles.FONT_UI, size, bold=True))
+        name = painter.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, round(name_rect.width()))
+        painter.drawText(name_rect, Qt.AlignmentFlag.AlignCenter, name)
+        painter.setPen(QPen(QColor(styles.SACHET_FINE_PRINT), max(1.0, h * 0.012), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for i, frac in enumerate((0.72, 0.5)):
+            y = label.top() + label.height() * (0.66 + i * 0.16)
+            painter.drawLine(QPointF(label.center().x() - label.width() * frac / 2, y), QPointF(label.center().x() + label.width() * frac / 2, y))
+
+        # Tablet pressing through the foil.
+        d = w * _TABLET_D
+        centre = QPointF(r.center().x(), r.top() + h * _TABLET_Y)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(seal_brush)
-        painter.drawRoundedRect(top_seal, 3, 3)
-        painter.drawRoundedRect(bottom_seal, 3, 3)
+        painter.setBrush(QColor(0, 0, 0, 34))
+        painter.drawEllipse(QRectF(centre.x() - d / 2 + 1, centre.y() - d * 0.42 + d * 0.12, d, d * 0.84))
+        tablet = QRadialGradient(QPointF(centre.x() - d * 0.15, centre.y() - d * 0.18), d * 0.65)
+        tablet.setColorAt(0.0, QColor(styles.SACHET_FOIL_LIGHT))
+        tablet.setColorAt(1.0, QColor(styles.SACHET_TABLET_SHADE))
+        painter.setPen(QPen(QColor(styles.SACHET_OUTLINE), 0.8))
+        painter.setBrush(tablet)
+        painter.drawEllipse(QRectF(centre.x() - d / 2, centre.y() - d * 0.42, d, d * 0.84))
+        painter.setPen(QPen(QColor(styles.SACHET_RIDGE), max(0.8, d * 0.04)))
+        painter.drawLine(QPointF(centre.x() - d * 0.28, centre.y()), QPointF(centre.x() + d * 0.28, centre.y()))
 
-        # Crimped ridges texture
-        painter.setPen(QPen(QColor(150, 175, 200, 140), 1.0))
-        step = 5.0
-        cur_x = top_seal.left() + 4
-        while cur_x < top_seal.right() - 2:
-            painter.drawLine(QPointF(cur_x, top_seal.top() + 1), QPointF(cur_x, top_seal.bottom() - 1))
-            painter.drawLine(QPointF(cur_x, bottom_seal.top() + 1), QPointF(cur_x, bottom_seal.bottom() - 1))
-            cur_x += step
-
-        # 3. Medical accent bar (teal/cyan pharmacy color)
-        accent_rect = QRectF(rect.x() + 6, rect.y() + seal_height + 4, rect.width() - 12, 5)
-        painter.setBrush(QColor(0, 168, 150))
-        painter.drawRoundedRect(accent_rect, 2, 2)
-
-        # 4. Visible tablet/pill silhouette inside the pocket
-        center_y = rect.y() + rect.height() * 0.52
-        pill_rect = QRectF(rect.center().x() - 11, center_y - 6, 22, 12)
-        
-        # Pill shadow
+        # Gloss: one soft diagonal band of light.
+        gloss = QPainterPath()
+        gloss.moveTo(QPointF(r.left() + w * 0.58, r.top()))
+        gloss.lineTo(QPointF(r.left() + w * 0.78, r.top()))
+        gloss.lineTo(QPointF(r.left() + w * 0.30, r.bottom()))
+        gloss.lineTo(QPointF(r.left() + w * 0.10, r.bottom()))
+        gloss.closeSubpath()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(140, 160, 180, 80))
-        painter.drawRoundedRect(pill_rect.translated(1, 1), 6, 6)
+        painter.setBrush(QColor(255, 255, 255, styles.SACHET_GLOSS_ALPHA))
+        painter.drawPath(gloss)
+        painter.restore()
 
-        # Pill body (white scored caplet)
-        painter.setPen(QPen(QColor(200, 210, 220), 0.8))
-        painter.setBrush(QColor(255, 255, 255, 245))
-        painter.drawRoundedRect(pill_rect, 6, 6)
-        
-        # Score line in pill
-        painter.setPen(QPen(QColor(190, 200, 210), 0.8))
-        painter.drawLine(
-            QPointF(pill_rect.center().x(), pill_rect.top() + 2),
-            QPointF(pill_rect.center().x(), pill_rect.bottom() - 2)
-        )
-
-        # 5. Medication label typography
-        font = QFont("Arial", 8, QFont.Weight.Bold)
-        painter.setFont(font)
-        painter.setPen(QColor(30, 45, 60))
-        text_rect = QRectF(rect.x() + 4, rect.bottom() - seal_height - 18, rect.width() - 8, 14)
-        display_name = medication_name if medication_name else "Amlodipine 5mg"
-        painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, display_name)
-
+    @staticmethod
+    def draw_sachet_back(painter: QPainter, rect: QRectF, depth: int) -> None:
+        """A sachet further down the stack: only its pinked top and edges show, darker with depth."""
+        r = SachetGraphic.sachet_rect(rect)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        fill = QColor(styles.SACHET_FOIL_EDGE).darker(100 + depth * styles.SACHET_STACK_DARKEN)
+        painter.setPen(QPen(QColor(styles.SACHET_OUTLINE).darker(100 + depth * styles.SACHET_STACK_DARKEN), 0.8))
+        painter.setBrush(fill)
+        painter.drawPath(_outline(r))
         painter.restore()
 
     @staticmethod
     def create_drag_pixmap(
         width: int = 110,
         height: int = 140,
-        medication_name: str = "Amlodipine 5mg",
+        medication_name: str = DEFAULT_MEDICATION,
         opacity: float = 0.75,
     ) -> QPixmap:
-        """Renders an anti-aliased semi-transparent sachet pixmap for Qt Drag cursor."""
-        pixmap = QPixmap(width, height)
+        """A translucent sachet for the drag cursor, rendered at 2x so it stays sharp."""
+        pixmap = QPixmap(round(width * _DRAG_DPR), round(height * _DRAG_DPR))
+        pixmap.setDevicePixelRatio(_DRAG_DPR)
         pixmap.fill(Qt.GlobalColor.transparent)
-
         painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        rect = QRectF(5, 5, width - 10, height - 10)
-        SachetGraphic.draw_sachet(
-            painter, rect, medication_name=medication_name, is_elevated=True, opacity=opacity
-        )
+        SachetGraphic.draw_sachet(painter, QRectF(5, 5, width - 10, height - 10), medication_name, is_elevated=True, opacity=opacity)
         painter.end()
         return pixmap
 
+    # -- inside a chamber -----------------------------------------------------------------
     @staticmethod
-    def draw_adaptive_stack(
-        painter: QPainter,
-        target_rect: QRectF,
-        stock_count: int,
-        is_active: bool = False,
-        medication_name: str = "Amlodipine 5mg",
-    ) -> None:
-        """Draws the recessed chamber floor with adaptive layered sachets.
-        - stock == 0: Empty recess
-        - 1 <= stock <= 6: Layered physical sheets (2px vertical shift each)
-        - stock >= 7: Visually capped full stack with badge counter [x14 / x30]
-        - is_active: Top sachet pops up and elevates out of the chamber
-        """
+    def draw_recess(painter: QPainter, rect: QRectF) -> None:
+        """The chamber's well: warm graphite with a shadow under the rim."""
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        well = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+        well.setColorAt(0.0, QColor(styles.WELL_TOP))
+        well.setColorAt(1.0, QColor(styles.WELL_BOTTOM))
+        painter.setPen(QPen(QColor(styles.WELL_EDGE), 1.0))
+        painter.setBrush(well)
+        painter.drawRoundedRect(rect, 8, 8)
+        rim_shadow = QLinearGradient(rect.topLeft(), QPointF(rect.left(), rect.top() + 14))
+        rim_shadow.setColorAt(0.0, QColor(0, 0, 0, 90))
+        rim_shadow.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(rim_shadow)
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, 0), 7, 7)
+        painter.restore()
 
-        # 1. Background chamber recess
-        recess_brush = QLinearGradient(target_rect.topLeft(), target_rect.bottomLeft())
-        recess_brush.setColorAt(0.0, QColor(25, 30, 38))
-        recess_brush.setColorAt(1.0, QColor(15, 18, 24))
-        painter.setPen(QPen(QColor(50, 60, 75), 1.0))
-        painter.setBrush(recess_brush)
-        painter.drawRoundedRect(target_rect, 8, 8)
+    @staticmethod
+    def draw_empty(painter: QPainter, rect: QRectF) -> None:
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QPen(QColor(styles.WELL_EMPTY_INK), 1.0, Qt.PenStyle.DashLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(10, 12, -10, -10), 6, 6)
+        painter.setFont(styles.font(styles.FONT_UI, styles.FONT_SIZE_CAPTION, bold=True))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, EMPTY_TEXT)
+        painter.restore()
 
-        if stock_count <= 0:
-            # Empty recess slot state
-            painter.setPen(QPen(QColor(80, 95, 115, 100), 1.0, Qt.PenStyle.DashLine))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            inner_box = target_rect.adjusted(8, 8, -8, -8)
-            painter.drawRoundedRect(inner_box, 6, 6)
+    @staticmethod
+    def stack_rect(rect: QRectF, stock_count: int) -> QRectF:
+        """Where the top sachet of a stack of `stock_count` sits in the well `rect`."""
+        layers = max(0, min(_STACK_MAX_LAYERS, stock_count) - 1)
+        area = rect.adjusted(9, 12 + layers * _STACK_SHIFT, -9, -6)
+        r = SachetGraphic.sachet_rect(area)
+        return QRectF(r.left(), area.bottom() - r.height(), r.width(), r.height())
 
-            font = QFont("Arial", 8)
-            painter.setFont(font)
-            painter.setPen(QColor(90, 105, 125, 180))
-            painter.drawText(target_rect, Qt.AlignmentFlag.AlignCenter, "EMPTY\n(Refill)")
-            painter.restore()
-            return
+    @staticmethod
+    def draw_stack_below(painter: QPainter, rect: QRectF, stock_count: int) -> QRectF:
+        """The sachets under the top one, peeking out above it; returns the top sachet's rect."""
+        top = SachetGraphic.stack_rect(rect, stock_count)
+        layers = max(0, min(_STACK_MAX_LAYERS, stock_count) - 1)
+        for depth in range(layers, 0, -1):
+            SachetGraphic.draw_sachet_back(painter, top.translated(0, -depth * _STACK_SHIFT), depth)
+        return top
 
-        # Dimensions of each sachet inside the slot
-        sachet_w = target_rect.width() - 18
-        sachet_h = target_rect.height() - 24
-        base_x = target_rect.x() + 9
-        base_y = target_rect.bottom() - sachet_h - 8
-
-        # Determine visible layers (clamped between 1 and 6 to avoid visual overflow)
-        visible_layers = min(6, stock_count)
-        shift_per_layer = 2.5
-
-        # Draw stacked background layers
-        for layer_idx in range(visible_layers - 1):
-            offset_y = layer_idx * shift_per_layer
-            layer_rect = QRectF(base_x, base_y - offset_y, sachet_w, sachet_h)
-            
-            # Subdued lower layers
-            painter.setPen(QPen(QColor(120, 140, 160, 120), 0.8))
-            painter.setBrush(QColor(180, 200, 220, 140))
-            painter.drawRoundedRect(layer_rect, 4, 4)
-
-        # Top sachet calculation
-        top_offset_y = (visible_layers - 1) * shift_per_layer
-        top_rect = QRectF(base_x, base_y - top_offset_y, sachet_w, sachet_h)
-
-        if is_active:
-            # Pop-Up effect: Elevated upward by 16px
-            top_rect = top_rect.translated(0, -16)
-            
-            # Glowing Cyan halo around active protruding sachet
-            glow_rect = top_rect.adjusted(-3, -3, 3, 3)
-            painter.setPen(QPen(QColor(6, 182, 212, 220), 2.0))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(glow_rect, 7, 7)
-
-
-        # Draw the top detailed sachet
-        SachetGraphic.draw_sachet(
-            painter,
-            top_rect,
-            medication_name=medication_name,
-            is_elevated=is_active,
-            opacity=1.0,
-        )
-
-        # 3. Numeric Badge for Stock Indicator (e.g. x7, x14, x30)
-        badge_text = f"x{stock_count}"
-        badge_w = 34.0 if stock_count >= 10 else 26.0
-        badge_rect = QRectF(target_rect.right() - badge_w - 6, target_rect.top() + 6, badge_w, 16.0)
-
-        badge_bg = QColor(10, 20, 30, 220) if stock_count < 7 else QColor(39, 174, 96, 230)
-        painter.setPen(QPen(QColor(255, 255, 255, 180), 0.8))
-        painter.setBrush(badge_bg)
-        painter.drawRoundedRect(badge_rect, 8, 8)
-
-        badge_font = QFont("Arial", 8, QFont.Weight.Bold)
-        painter.setFont(badge_font)
-        painter.setPen(Qt.GlobalColor.white)
-        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
-
+    @staticmethod
+    def draw_glow(painter: QPainter, rect: QRectF, color: str, spread: float = 8.0) -> None:
+        """A soft halo in `color` around `rect` (the popped-up sachet under its dose LED)."""
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for ring in range(_GLOW_LAYERS, 0, -1):
+            grow = spread * ring / _GLOW_LAYERS
+            halo = QColor(color)
+            halo.setAlpha(round(styles.SACHET_GLOW_ALPHA * (1 - (ring - 1) / _GLOW_LAYERS)))
+            painter.setBrush(halo)
+            painter.drawRoundedRect(rect.adjusted(-grow, -grow, grow, grow), 6 + grow, 6 + grow)
         painter.restore()

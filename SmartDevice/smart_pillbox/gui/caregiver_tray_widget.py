@@ -10,8 +10,21 @@ from PySide6.QtWidgets import (
 )
 
 from smart_pillbox import config
+from smart_pillbox.gui import styles
 from smart_pillbox.gui.sachet_graphic import SachetGraphic
 from smart_pillbox.core.scheduler import PillboxScheduler
+
+
+def _badge_qss(color: str, border: str) -> str:
+    return styles.text_qss(color, extra=f"background-color: {styles.TRAY_BG}; border-radius: 4px; padding: 4px; border: 1px solid {border};")
+
+
+_LOCKED_BUTTON_QSS = styles.button_qss(styles.BUTTON_BG, styles.TEXT_LIGHT, styles.BUTTON_HOVER_BG, padding=7)
+_UNLOCKED_BUTTON_QSS = styles.button_qss(styles.REFILL_ACTIVE_BG, styles.WHITE, styles.REFILL_HOVER_BG, padding=7)
+
+
+_PILE_DEPTH = 2        # sachets drawn behind the front one on the supply card
+_PILE_SHIFT = 3.0      # px each of them is offset
 
 
 class DraggableSachetCard(QWidget):
@@ -69,21 +82,12 @@ class DraggableSachetCard(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # Draw tray slot backing
-        rect = QRectF(4, 4, self.width() - 8, self.height() - 8)
-        
-        # Subtle stack layers underneath to indicate a pile of stock
-        for i in range(2, 0, -1):
-            offset_rect = rect.translated(i * 3, i * 3)
-            painter.setPen(QPen(QColor(160, 180, 200, 100), 1))
-            painter.setBrush(QColor(220, 235, 248, 140))
-            painter.drawRoundedRect(offset_rect, 6, 6)
-
-        # Main front sachet
-        front_rect = QRectF(4, 4, rect.width() - 8, rect.height() - 8)
-        SachetGraphic.draw_sachet(
-            painter, front_rect, medication_name=self.medication_name, is_elevated=False, opacity=1.0
-        )
+        # A small pile: two sachets fanned out behind the front one.
+        area = QRectF(4, 4, self.width() - 8, self.height() - 8)
+        front = area.adjusted(0, 0, -_PILE_SHIFT * _PILE_DEPTH, -_PILE_SHIFT * _PILE_DEPTH)
+        for depth in range(_PILE_DEPTH, 0, -1):
+            SachetGraphic.draw_sachet_back(painter, front.translated(depth * _PILE_SHIFT, depth * _PILE_SHIFT), depth)
+        SachetGraphic.draw_sachet(painter, front, medication_name=self.medication_name, is_elevated=False, opacity=1.0)
         painter.end()
 
 
@@ -102,13 +106,8 @@ class CaregiverTrayWidget(QFrame):
         self.scheduler = scheduler
         self.setAcceptDrops(True)
         self.setFixedWidth(240)
-        self.setStyleSheet("""
-            CaregiverTrayWidget {
-                background-color: #0F172A;
-                border: 1px solid #1E293B;
-                border-radius: 14px;
-            }
-        """)
+        self.setObjectName("CaregiverTray")
+        self.setStyleSheet(styles.panel_qss("CaregiverTray", styles.TRAY_BG, styles.TRAY_BORDER, 14))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -116,59 +115,33 @@ class CaregiverTrayWidget(QFrame):
 
         # Title Header
         title_lbl = QLabel("ZONE 1: CAREGIVER")
-        title_lbl.setStyleSheet("color: #06B6D4; font-size: 11px; font-weight: bold; letter-spacing: 1px;")
+        title_lbl.setStyleSheet(styles.text_qss(styles.TRAY_TITLE, styles.FONT_SIZE_SMALL, extra="letter-spacing: 1px;"))
         layout.addWidget(title_lbl)
 
         sub_lbl = QLabel("MEDICATION SUPPLY")
-        sub_lbl.setStyleSheet("color: #F8FAFC; font-size: 13px; font-weight: bold;")
+        sub_lbl.setStyleSheet(styles.text_qss(styles.TEXT_LIGHT, styles.FONT_SIZE_TITLE))
         layout.addWidget(sub_lbl)
 
         # -- REFILL MODE CONTROL PANEL --
         refill_box = QFrame()
-        refill_box.setStyleSheet("""
-            QFrame {
-                background-color: #1E293B;
-                border: 1px solid #334155;
-                border-radius: 8px;
-            }
-        """)
+        refill_box.setObjectName("RefillBox")
+        refill_box.setStyleSheet(styles.panel_qss("RefillBox", styles.TRAY_CARD_BG, styles.TRAY_CARD_BORDER, 8))
         refill_box_layout = QVBoxLayout(refill_box)
         refill_box_layout.setContentsMargins(10, 10, 10, 10)
         refill_box_layout.setSpacing(6)
 
         refill_box_title = QLabel("DEVICE ACCESS")
-        refill_box_title.setStyleSheet("color: #94A3B8; font-size: 10px; font-weight: bold; border: none;")
+        refill_box_title.setStyleSheet(styles.text_qss(styles.TEXT_MUTED))
         refill_box_layout.addWidget(refill_box_title)
 
         self._refill_status_badge = QLabel("DEVICE LOCKED")
         self._refill_status_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._refill_status_badge.setStyleSheet("""
-            background-color: #0F172A;
-            color: #94A3B8;
-            font-size: 10px;
-            font-weight: bold;
-            border-radius: 4px;
-            padding: 4px;
-            border: 1px solid #334155;
-        """)
+        self._refill_status_badge.setStyleSheet(_badge_qss(styles.TEXT_MUTED, styles.TRAY_CARD_BORDER))
         refill_box_layout.addWidget(self._refill_status_badge)
 
         self._btn_toggle_refill = QPushButton("Unlock Device (Refill Mode)")
         self._btn_toggle_refill.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._btn_toggle_refill.setStyleSheet("""
-            QPushButton {
-                background-color: #334155;
-                color: #F8FAFC;
-                font-weight: bold;
-                font-size: 11px;
-                padding: 7px;
-                border-radius: 6px;
-                border: none;
-            }
-            QPushButton:hover {
-                background-color: #475569;
-            }
-        """)
+        self._btn_toggle_refill.setStyleSheet(_LOCKED_BUTTON_QSS)
         self._btn_toggle_refill.clicked.connect(self.toggle_refill_requested.emit)
         refill_box_layout.addWidget(self._btn_toggle_refill)
 
@@ -176,13 +149,8 @@ class CaregiverTrayWidget(QFrame):
 
         # Sachet Container Card
         card_container = QFrame()
-        card_container.setStyleSheet("""
-            QFrame {
-                background-color: #1E293B;
-                border: 1px dashed #334155;
-                border-radius: 10px;
-            }
-        """)
+        card_container.setObjectName("SachetCard")
+        card_container.setStyleSheet(styles.panel_qss("SachetCard", styles.TRAY_CARD_BG, styles.TRAY_CARD_BORDER, 10, texture=config.TEXTURE_FABRIC))
         card_layout = QVBoxLayout(card_container)
         card_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.setContentsMargins(8, 10, 8, 10)
@@ -192,72 +160,31 @@ class CaregiverTrayWidget(QFrame):
 
         drag_hint = QLabel("DRAG TO COMPARTMENT")
         drag_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        drag_hint.setStyleSheet("color: #64748B; font-size: 9px; font-weight: bold; margin-top: 4px;")
+        drag_hint.setStyleSheet(styles.chip_qss(styles.TEXT_LIGHT))
         card_layout.addWidget(drag_hint)
 
         layout.addWidget(card_container)
 
         # Quick Batch Actions
         quick_title = QLabel("Quick Actions:")
-        quick_title.setStyleSheet("color: #94A3B8; font-size: 10px; font-weight: bold; margin-top: 4px;")
+        quick_title.setStyleSheet(styles.text_qss(styles.TEXT_MUTED, extra="margin-top: 4px;"))
         layout.addWidget(quick_title)
 
         btn_fill_7 = QPushButton(f"Fill {config.DAYS_PER_WEEK} Days")
         btn_fill_7.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_fill_7.setStyleSheet("""
-            QPushButton {
-                background-color: #1E293B;
-                color: #E2E8F0;
-                border: 1px solid #334155;
-                border-radius: 6px;
-                padding: 6px;
-                font-size: 11px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #334155;
-                color: #06B6D4;
-            }
-        """)
+        btn_fill_7.setStyleSheet(styles.button_qss(styles.TRAY_CARD_BG, styles.LCD_TEXT, styles.TRAY_CARD_BORDER, border=styles.TRAY_CARD_BORDER, hover_fg=styles.ACTIVE_CYAN))
         btn_fill_7.clicked.connect(lambda: self._on_bulk_fill(config.DAYS_PER_WEEK))
         layout.addWidget(btn_fill_7)
 
         btn_fill_30 = QPushButton(f"Fill {config.MAX_STOCK_CAPACITY} Days")
         btn_fill_30.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_fill_30.setStyleSheet("""
-            QPushButton {
-                background-color: #0F766E;
-                color: white;
-                border: 1px solid #14B8A6;
-                border-radius: 6px;
-                padding: 6px;
-                font-size: 11px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #115E59;
-            }
-        """)
+        btn_fill_30.setStyleSheet(styles.button_qss(styles.FILL_PRIMARY_BG, styles.WHITE, styles.FILL_PRIMARY_HOVER, border=styles.FILL_PRIMARY_BORDER))
         btn_fill_30.clicked.connect(lambda: self._on_bulk_fill(config.MAX_STOCK_CAPACITY))
         layout.addWidget(btn_fill_30)
 
         btn_empty = QPushButton("Clear All")
         btn_empty.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_empty.setStyleSheet("""
-            QPushButton {
-                background-color: #1E293B;
-                color: #94A3B8;
-                border: 1px solid #475569;
-                border-radius: 6px;
-                padding: 5px;
-                font-size: 10px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #7F1D1D;
-                color: #F87171;
-            }
-        """)
+        btn_empty.setStyleSheet(styles.button_qss(styles.TRAY_CARD_BG, styles.TEXT_MUTED, styles.DANGER_HOVER_BG, border=styles.TRAY_DASHED, hover_fg=styles.DANGER_HOVER_TEXT, padding=5, font_px=styles.FONT_SIZE_CAPTION))
         btn_empty.clicked.connect(lambda: self._on_bulk_fill(0))
         layout.addWidget(btn_empty)
 
@@ -284,56 +211,14 @@ class CaregiverTrayWidget(QFrame):
         """Updates the visual refill controls in Zone 1 according to device state."""
         if is_refill:
             self._refill_status_badge.setText("REFILL MODE ACTIVE")
-            self._refill_status_badge.setStyleSheet("""
-                background-color: #0F172A;
-                color: #06B6D4;
-                font-size: 10px;
-                font-weight: bold;
-                border-radius: 4px;
-                padding: 4px;
-                border: 1px solid #06B6D4;
-            """)
+            self._refill_status_badge.setStyleSheet(_badge_qss(styles.ACTIVE_CYAN, styles.ACTIVE_CYAN))
             self._btn_toggle_refill.setText("Lock Device (Finish Refill)")
-            self._btn_toggle_refill.setStyleSheet("""
-                QPushButton {
-                    background-color: #0E7490;
-                    color: #FFFFFF;
-                    font-weight: bold;
-                    font-size: 11px;
-                    padding: 7px;
-                    border-radius: 6px;
-                    border: none;
-                }
-                QPushButton:hover {
-                    background-color: #0891B2;
-                }
-            """)
+            self._btn_toggle_refill.setStyleSheet(_UNLOCKED_BUTTON_QSS)
         else:
             self._refill_status_badge.setText("DEVICE LOCKED")
-            self._refill_status_badge.setStyleSheet("""
-                background-color: #0F172A;
-                color: #94A3B8;
-                font-size: 10px;
-                font-weight: bold;
-                border-radius: 4px;
-                padding: 4px;
-                border: 1px solid #334155;
-            """)
+            self._refill_status_badge.setStyleSheet(_badge_qss(styles.TEXT_MUTED, styles.TRAY_CARD_BORDER))
             self._btn_toggle_refill.setText("Unlock Device (Refill Mode)")
-            self._btn_toggle_refill.setStyleSheet("""
-                QPushButton {
-                    background-color: #334155;
-                    color: #F8FAFC;
-                    font-weight: bold;
-                    font-size: 11px;
-                    padding: 7px;
-                    border-radius: 6px;
-                    border: none;
-                }
-                QPushButton:hover {
-                    background-color: #475569;
-                }
-            """)
+            self._btn_toggle_refill.setStyleSheet(_LOCKED_BUTTON_QSS)
 
     # -- Drop handling (when sachet is unloaded back to caregiver tray) ---------
     def dragEnterEvent(self, event):
@@ -342,26 +227,14 @@ class CaregiverTrayWidget(QFrame):
                 data = json.loads(bytes(event.mimeData().data("application/x-pillcare-sachet")).decode("utf-8"))
                 if data.get("source_type") == "compartment" and self.scheduler.is_refill_mode:
                     event.acceptProposedAction()
-                    self.setStyleSheet("""
-                        CaregiverTrayWidget {
-                            background-color: #0F172A;
-                            border: 1px dashed #06B6D4;
-                            border-radius: 14px;
-                        }
-                    """)
+                    self.setStyleSheet(styles.panel_qss("CaregiverTray", styles.TRAY_BG, styles.ACTIVE_CYAN, 14, dashed=True))
                     return
             except Exception:
                 pass
         event.ignore()
 
     def dragLeaveEvent(self, event):
-        self.setStyleSheet("""
-            CaregiverTrayWidget {
-                background-color: #0F172A;
-                border: 1px solid #1E293B;
-                border-radius: 14px;
-            }
-        """)
+        self.setStyleSheet(styles.panel_qss("CaregiverTray", styles.TRAY_BG, styles.TRAY_BORDER, 14))
 
     def dropEvent(self, event):
         self.dragLeaveEvent(event)

@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings
+from app.core.config import STRONG_SECRET_MIN_LENGTH, Settings
 from app.core.errors import AppError, conflict, not_found, unprocessable
 from app.core.security import generate_device_code, generate_device_secret, hash_device_secret
 from app.models import (
@@ -36,11 +36,20 @@ def qr_payload(device_code: str) -> str:
     return f"pillcare://device/{device_code}"
 
 
-def check_provisioning_token(settings: Settings, provided: str | None) -> None:
+def check_provisioning_token(settings: Settings, provided: str | None, client_ip: str | None = None) -> None:
+    """Raises 404 while provisioning is disabled and 401 for a wrong token. A rejected token is
+    logged (caller IP only, never the token) so repeated guessing shows up in the logs (audit S5)."""
     if settings.provisioning_token is None:
         raise not_found(message="Provisioning is disabled (PROVISIONING_TOKEN is not set)")
+    if settings.provisioning_token_too_short:
+        raise not_found(
+            message=f"Provisioning is disabled (PROVISIONING_TOKEN is shorter than {STRONG_SECRET_MIN_LENGTH} characters)"
+        )
     expected = settings.provisioning_token.get_secret_value()
     if provided is None or not hmac.compare_digest(provided.encode(), expected.encode()):
+        logger.warning(
+            "provisioning_token_rejected", extra={"client_ip": client_ip, "token_present": provided is not None}
+        )
         raise AppError(401, "PROVISIONING_TOKEN_INVALID", "Invalid provisioning token")
 
 
