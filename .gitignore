@@ -2,6 +2,12 @@
 CLAUDE.local.md
 .claude/settings.local.json
 
+# Personal agent skills (installed locally, not part of the project)
+.agents/skills/appllama-app-design-skill/
+.agents/skills/huashu-design/
+Mobile/.agents/skills/appllama-app-design-skill/
+Mobile/.agents/skills/huashu-design/
+
 # Environment and local secrets
 .env
 .env.*
