@@ -39,6 +39,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await warm_pool()
     tasks = start_background_tasks(get_background_sessionmaker(), settings) if settings.enable_background_tasks else []
     logger.info("startup", extra={"background_tasks": len(tasks), "auth_mode": settings.auth_mode})
+    if settings.provisioning_token_too_short:
+        logger.warning("provisioning_disabled_token_too_short")
     try:
         yield
     finally:
@@ -47,7 +49,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await get_background_engine().dispose()
 
 
-app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
+# None removes the route: a hosted API does not publish its full surface (audit S7).
+_docs = settings.docs_enabled
+app = FastAPI(
+    title=settings.app_name,
+    debug=settings.debug,
+    lifespan=lifespan,
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
 install_error_handlers(app)
 
 # Added before CORS so they run inside it: their 500/503/409 and 413 responses then carry the

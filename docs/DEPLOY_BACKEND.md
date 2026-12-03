@@ -28,7 +28,7 @@
 2. Isi variabel rahasia saat diminta (sekali saja, tidak tersimpan di repo):
    - `DATABASE_URL`: URI Supabase **session pooler** (port 5432).
    - `JWT_ACCESS_SECRET`: **sama persis** dengan nilai di Vercel (server auth). Untuk produksi pakai nilai acak minimal 32 karakter, lalu ganti di kedua tempat.
-   - `PROVISIONING_TOKEN`: token pabrik untuk emulator. Kosongkan untuk mematikan `/admin/devices`.
+   - `PROVISIONING_TOKEN`: token pabrik untuk emulator, minimal 43 karakter (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Token yang lebih pendek mematikan `/admin/devices`, sama seperti bila dikosongkan.
    - `EXPO_ACCESS_TOKEN`: kosongkan kecuali *enhanced push security* aktif di Expo.
 3. Jalankan migrasi sekali dari laptop (paket gratis tidak punya pre-deploy): di `Backend/`, `uv run python -m scripts.migrate` dengan `DATABASE_URL` yang sama. Migrasi Prisma lebih dulu (`Mobile/`: `pnpm exec prisma migrate deploy`).
 4. Setelah deploy, buka `https://<nama>.onrender.com/health` dan `/health/db`.
