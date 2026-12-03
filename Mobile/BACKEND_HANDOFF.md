@@ -8,6 +8,9 @@ current workaround lives so it can be removed once the endpoint exists. Code wor
 
 Error bodies keep the existing shape `{"error": {"code", "message", "details"?}}`.
 
+**Status (3 Dec 2026):** items 1–7 and 9 are done; item 8 is informational. One workaround remains:
+`TODO(backend-branch)` in `lib/devices.ts` (more than 100 elderly profiles would need paging).
+
 ## 1. Rate-limit pairing-code lookups (security) — DONE (3 Nov 2026)
 
 Implemented per user (not per IP: behind a proxy the client IP is not reliable):
