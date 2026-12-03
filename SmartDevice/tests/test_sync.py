@@ -139,9 +139,17 @@ def test_config_ack_uses_the_device_clock(db, monkeypatch) -> None:
             return _Response(200, {})
 
     _use(monkeypatch, _ConfigBackend())  # type: ignore[arg-type]
+    db.update_device_state(sync.config.STATE_TIMEZONE, "Asia/Jakarta")
     device_time = "2026-01-01T09:30:00"
     sync.pull_latest_config(db, device_time)
-    assert acked == [{"config_version": 3, "applied_at": device_time}]
+    # The naive RTC reading is sent with the device timezone's offset (contract §6 row 3).
+    assert acked == [{"config_version": 3, "applied_at": "2026-01-01T09:30:00+07:00"}]
+
+
+def test_aware_device_time_keeps_an_existing_offset_and_fills_the_wall_clock() -> None:
+    zone = sync.device_zone("Asia/Jakarta")
+    assert sync.aware_device_time("2026-01-01T09:30:00+00:00", zone) == "2026-01-01T09:30:00+00:00"
+    assert datetime.fromisoformat(sync.aware_device_time(None, zone)).utcoffset() == timedelta(hours=7)
 
 
 def test_a_failing_flush_still_sends_the_heartbeat(db, monkeypatch) -> None:

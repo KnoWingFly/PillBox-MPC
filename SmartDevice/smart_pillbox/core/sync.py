@@ -125,6 +125,15 @@ def device_zone(name: str | None) -> ZoneInfo:
         return ZoneInfo(config.DEFAULT_DEVICE_TIMEZONE)
 
 
+def aware_device_time(device_time: str | None, zone: ZoneInfo) -> str:
+    """ISO time with its UTC offset (DEVICE_CONTRACT §6 row 3). A naive RTC reading is in the
+    device timezone `zone`; a reading that already has an offset is kept; None = wall clock now."""
+    if device_time is None:
+        return datetime.now(zone).isoformat()
+    parsed = datetime.fromisoformat(device_time)
+    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=zone)).isoformat()
+
+
 _local = threading.local()
 
 
@@ -473,7 +482,7 @@ def _config_state(config_data: dict) -> dict[str, str]:
 
 def pull_latest_config(db: Database, device_time: str | None = None) -> bool:
     """Pulls and applies a newer config, then acks it. device_time: the RTC reading sent as
-    config-ack applied_at (wall clock if not given). Returns True when a new config was applied.
+    config-ack applied_at, with the device timezone's offset (wall clock if not given). Returns True when a new config was applied.
     A config that does not validate is logged and dropped as a whole: the old one keeps running
     and is still reported in config_version_applied, so the backend keeps offering the update."""
     auth = _auth(db)
@@ -481,6 +490,8 @@ def pull_latest_config(db: Database, device_time: str | None = None) -> bool:
         return False
     code, headers = auth
     current_version = applied_config_version(db)
+    # The RTC reading was taken in the zone in force before this config (which may change it).
+    zone_at_reading = device_zone(device_timezone(db))
     try:
         response = _http().get(
             f"{config.BACKEND_BASE_URL}/devices/{code}/config?since_version={current_version}",
@@ -512,7 +523,7 @@ def pull_latest_config(db: Database, device_time: str | None = None) -> bool:
     try:
         _http().post(
             f"{config.BACKEND_BASE_URL}/devices/{code}/config-ack",
-            json={"config_version": new_version, "applied_at": device_time or datetime.now().isoformat()},
+            json={"config_version": new_version, "applied_at": aware_device_time(device_time, zone_at_reading)},
             headers=headers,
             timeout=config.SYNC_HTTP_TIMEOUT_SECONDS,
         )
