@@ -8,14 +8,14 @@ import { PreviewCard, PreviewFrame } from './preview-parts';
 
 const S = Strings.onboarding.escalation;
 
-/** Slide 2: alarm -> app reminder -> WhatsApp, three short rows. */
+/** Slide 2: alarm -> app reminder -> caregiver notification, three short rows. */
 export function EscalationPreview() {
   return (
     <PreviewFrame>
       <PreviewCard className="gap-4 lg:gap-5 lg:p-6">
         <Step icon="notifications-outline" time={S.alarmTime} title={S.alarmTitle} />
         <Step icon="phone-portrait-outline" time={S.appTime} title={S.appTitle} />
-        <Step icon="logo-whatsapp" time={S.whatsappTime} title={S.whatsappTitle} />
+        <Step icon="people-outline" time={S.caregiverTime} title={S.caregiverTitle} />
       </PreviewCard>
     </PreviewFrame>
   );
