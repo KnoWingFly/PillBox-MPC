@@ -72,10 +72,22 @@ jobs:
           cache: pip
           cache-dependency-path: SmartDevice/requirements.txt
       # Shared libraries PySide6 (QtGui, QtMultimedia) loads even on the offscreen platform.
+      # QtMultimedia's bundled FFmpeg links against VA-API and VDPAU.
       - run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0t64 libpulse0
+          libva2 libva-drm2 libva-x11-2 libvdpau1
       - run: pip install -r requirements.txt
+      # Lists every missing system library of the Qt modules the emulator imports (plus the FFmpeg
+      # libraries and multimedia plugins QtMultimedia loads) at once, instead of one ImportError per run.
+      - name: Check PySide6 shared libraries
+        run: |
+          qt_dir=$(python -c "import os, PySide6; print(os.path.dirname(PySide6.__file__))")
+          files=$(find "$qt_dir" \( -regex '.*/Qt\(Core\|Gui\|Widgets\|Network\|Multimedia\|WebSockets\)\.abi3\.so' \
+            -o -name 'libQt6Multimedia*.so*' -o -name 'libav*.so*' -o -name 'libsw*.so*' \
+            -o -path '*/plugins/multimedia/*.so' \))
+          missing=$(ldd $files 2>/dev/null | grep 'not found' | sort -u || true)
+          if [ -n "$missing" ]; then echo "$missing"; exit 1; fi
       - run: pytest
 
   mobile:
