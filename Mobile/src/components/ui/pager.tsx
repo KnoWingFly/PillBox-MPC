@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 /** Distance (px) from a page edge that still counts as "settled on that page". */
 const SETTLE_TOLERANCE_PX = 1;
@@ -16,6 +17,7 @@ export function Pager({ pages, index, onIndexChange }: {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const { width } = size;
+  const reduceMotion = useReducedMotion();
 
   const offset = useRef(0);
   // Target of an animated scrollTo still in flight; swipe reports are ignored until it lands.
@@ -26,8 +28,8 @@ export function Pager({ pages, index, onIndexChange }: {
     const x = index * width;
     if (Math.abs(offset.current - x) <= SETTLE_TOLERANCE_PX) return;
     target.current = x;
-    ref.current?.scrollTo({ x, animated: true });
-  }, [index, width]);
+    ref.current?.scrollTo({ x, animated: !reduceMotion });
+  }, [index, width, reduceMotion]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout;
