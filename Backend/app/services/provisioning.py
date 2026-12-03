@@ -36,7 +36,9 @@ def qr_payload(device_code: str) -> str:
     return f"pillcare://device/{device_code}"
 
 
-def check_provisioning_token(settings: Settings, provided: str | None) -> None:
+def check_provisioning_token(settings: Settings, provided: str | None, client_ip: str | None = None) -> None:
+    """Raises 404 while provisioning is disabled and 401 for a wrong token. A rejected token is
+    logged (caller IP only, never the token) so repeated guessing shows up in the logs (audit S5)."""
     if settings.provisioning_token is None:
         raise not_found(message="Provisioning is disabled (PROVISIONING_TOKEN is not set)")
     if settings.provisioning_token_too_short:
@@ -45,6 +47,9 @@ def check_provisioning_token(settings: Settings, provided: str | None) -> None:
         )
     expected = settings.provisioning_token.get_secret_value()
     if provided is None or not hmac.compare_digest(provided.encode(), expected.encode()):
+        logger.warning(
+            "provisioning_token_rejected", extra={"client_ip": client_ip, "token_present": provided is not None}
+        )
         raise AppError(401, "PROVISIONING_TOKEN_INVALID", "Invalid provisioning token")
 
 

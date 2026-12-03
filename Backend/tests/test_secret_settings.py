@@ -1,5 +1,7 @@
 """Floors for shared secrets and the docs switch (audit S5, S6, S7, S10)."""
 
+import logging
+
 import httpx
 import asyncpg
 import pytest
@@ -37,6 +39,17 @@ def test_short_provisioning_token_answers_404() -> None:
     with pytest.raises(AppError) as caught:
         provisioning.check_provisioning_token(settings, "x" * (STRONG_SECRET_MIN_LENGTH - 1))
     assert caught.value.status_code == 404
+
+
+def test_rejected_provisioning_token_is_logged_without_the_token(caplog: pytest.LogCaptureFixture) -> None:
+    settings = _settings(provisioning_token=TEST_PROVISIONING_TOKEN)
+    wrong = "y" * STRONG_SECRET_MIN_LENGTH
+    with caplog.at_level(logging.WARNING, logger=provisioning.logger.name), pytest.raises(AppError) as caught:
+        provisioning.check_provisioning_token(settings, wrong, "203.0.113.7")
+    assert caught.value.status_code == 401
+    record = next(r for r in caplog.records if r.getMessage() == "provisioning_token_rejected")
+    assert record.client_ip == "203.0.113.7"
+    assert wrong not in caplog.text
 
 
 def test_device_secret_floor_cannot_be_lowered() -> None:
