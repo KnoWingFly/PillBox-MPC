@@ -1,72 +1,66 @@
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 
+import { AuthAlert } from '@root/components/auth/auth-alert';
+import AuthScreen from '@root/components/auth/auth-screen';
 import FormField from '@root/components/auth/form-field';
+import { Button } from '@/components/pillbox/ui';
 import { Strings } from '@/constants/strings';
 import { useAuth } from '@/hooks/use-auth';
-import { useToast } from '@/hooks/use-toast';
-import { errorMessage } from '@/lib/api/error-message';
+import { useAuthSubmit } from '@/hooks/use-auth-submit';
+import { emailProblem } from '@/lib/auth-form';
 
 export default function ForgotPasswordScreen() {
   const { forgotPassword } = useAuth();
+  const { loading, formError, submit, toastNode } = useAuthSubmit();
   const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
-  const inFlight = useRef(false);
-  const { showToast, toastNode } = useToast();
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const t = Strings.forgotPassword;
 
-  async function onSubmit() {
+  function onSubmit() {
+    const problem = emailProblem(email);
+    setFieldError(problem);
+    if (problem) return;
     const trimmed = email.trim();
-    if (!trimmed) return showToast(Strings.validation.required, 'error');
-    if (inFlight.current) return;
-
-    inFlight.current = true;
-    setLoading(true);
-    try {
+    void submit(async () => {
       await forgotPassword(trimmed);
-      // The next screen says the code was sent; navigating never waits for a dialog button.
       router.push({ pathname: '/auth/reset-password', params: { email: trimmed, sent: '1' } });
-    } catch (err) {
-      showToast(errorMessage(err), 'error');
-    } finally {
-      inFlight.current = false;
-      setLoading(false);
-    }
+    });
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1 justify-center px-6">
-        <Text className="text-3xl font-bold text-gray-900 mb-2">{t.title}</Text>
-        <Text className="text-gray-500 mb-8">{t.subtitle}</Text>
+    <AuthScreen title={t.title} subtitle={t.subtitle} overlay={toastNode}>
+      {formError ? <AuthAlert tone="error" text={formError} /> : null}
 
-        <FormField
-          label={Strings.auth.email}
-          placeholder={Strings.auth.emailPlaceholder}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          autoComplete="email"
-          value={email}
-          onChangeText={setEmail}
-          editable={!loading}
-        />
+      <FormField
+        label={Strings.auth.email}
+        placeholder={Strings.auth.emailPlaceholder}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoComplete="email"
+        returnKeyType="send"
+        value={email}
+        onChangeText={(value) => {
+          setEmail(value);
+          if (fieldError) setFieldError(null);
+        }}
+        onSubmitEditing={onSubmit}
+        error={fieldError}
+        editable={!loading}
+      />
 
-        <TouchableOpacity
-          onPress={onSubmit}
+      <Button label={t.submit} loadingLabel={t.submitting} onPress={onSubmit} loading={loading} />
+
+      <View className="mt-6 items-center">
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => router.back()}
           disabled={loading}
-          className={`w-full bg-blue-600 rounded-xl py-4 items-center ${loading ? 'opacity-70' : ''}`}>
-          {loading ? <ActivityIndicator color="white" /> : <Text className="text-white font-semibold text-lg">{t.submit}</Text>}
-        </TouchableOpacity>
-
-        <View className="mt-6 items-center">
-          <TouchableOpacity onPress={() => router.back()} disabled={loading}>
-            <Text className="font-semibold text-blue-600">{t.backToSignIn}</Text>
-          </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
-      {toastNode}
-    </SafeAreaView>
+          className="min-h-[44px] justify-center active:opacity-60">
+          <Text className="text-body-sm font-semibold text-primary">{t.backToSignIn}</Text>
+        </Pressable>
+      </View>
+    </AuthScreen>
   );
 }

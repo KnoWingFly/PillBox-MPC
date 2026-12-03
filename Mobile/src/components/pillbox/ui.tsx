@@ -2,7 +2,7 @@
 // through Tailwind classes; class strings are written out in full so Tailwind can find them.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { Strings } from '@/constants/strings';
@@ -10,6 +10,19 @@ import * as tokens from '@/theme/tokens';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export type Tone = 'primary' | 'ontime' | 'late' | 'missed' | 'info' | 'battery' | 'neutral';
+
+const subscribeNoop = () => () => {};
+
+/**
+ * False on the server and during the first hydration render, true afterwards.
+ * @expo/vector-icons decides its first markup from `Font.isLoaded()`, which is always false on the
+ * server but can already be true on the client (the font is preloaded at module scope). That made
+ * the server render an empty glyph while the client rendered one, which React reports as a
+ * hydration mismatch. Gating on this keeps both first renders empty; icons appear right after.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeNoop, () => true, () => false);
+}
 
 /** Soft background + readable foreground per tone (all pairs pass WCAG AA, see tokens.js). */
 export const TONE: Record<Tone, { soft: string; fg: string; solid: string; icon: string }> = {
@@ -23,6 +36,9 @@ export const TONE: Record<Tone, { soft: string; fg: string; solid: string; icon:
 };
 
 export function Icon({ name, size = 22, color = tokens.colors.ink.DEFAULT }: { name: IconName; size?: number; color?: string }) {
+  const hydrated = useHydrated();
+  // Must match what @expo/vector-icons renders on the server (an empty Text with these props).
+  if (!hydrated) return <Text selectable={false} accessibilityElementsHidden importantForAccessibility="no" />;
   return <Ionicons name={name} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no" />;
 }
 
@@ -50,6 +66,7 @@ const BUTTON: Record<ButtonVariant, { box: string; text: string; color: string }
 
 export function Button({
   label,
+  loadingLabel,
   icon,
   onPress,
   variant = 'primary',
@@ -59,6 +76,8 @@ export function Button({
   accessibilityLabel,
 }: {
   label: string;
+  /** Shown instead of `label` while `loading` (keeps the action meaningful). */
+  loadingLabel?: string;
   icon?: IconName;
   onPress: () => void;
   variant?: ButtonVariant;
@@ -81,7 +100,14 @@ export function Button({
         size === 'sm' ? 'min-h-[44px] px-4' : 'min-h-[52px] px-5'
       } ${style.box} ${inactive ? 'opacity-50' : ''}`}>
       {loading ? (
-        <ActivityIndicator color={style.color} />
+        <>
+          <ActivityIndicator color={style.color} />
+          {loadingLabel && (
+            <Text className={`text-center font-semibold ${size === 'sm' ? 'text-body-sm' : 'text-body'} ${style.text}`}>
+              {loadingLabel}
+            </Text>
+          )}
+        </>
       ) : (
         <>
           {icon && <Icon name={icon} size={size === 'sm' ? 18 : 20} color={style.color} />}

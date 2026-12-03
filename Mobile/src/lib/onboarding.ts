@@ -32,13 +32,16 @@ function load() {
   );
 }
 
-// In the browser and on native, start reading right away (in parallel with the session restore)
-// instead of waiting for the first render. Skipped during the web server render.
-if (typeof window !== 'undefined') load();
+// In the browser and on native the read starts in the first effect (useOnboardingState), after the
+// initial render. Reading at module load could finish before React hydrates and make the client's
+// first render differ from the server HTML ("Memuat PillCare" vs the login screen).
+
+/** What the server rendered. During hydration React must reuse it, not the mutable client state. */
+const SERVER_STATE: OnboardingState = 'loading';
 
 export function useOnboardingState(): OnboardingState {
   useEffect(load, []);
-  return useSyncExternalStore(subscribe, () => state, () => state);
+  return useSyncExternalStore(subscribe, () => state, () => SERVER_STATE);
 }
 
 export function markOnboardingSeen() {
