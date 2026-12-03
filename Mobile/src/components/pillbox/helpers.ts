@@ -1,5 +1,8 @@
 import { Strings } from '@/constants/strings';
 import * as api from '@root/lib/api';
+import { addDays, dayOf, daysOfRange, presetOfRange, sameDay, type CalendarDay } from '@root/lib/calendar-days';
+import type { Pillbox } from '@root/lib/devices';
+import type { DateRange } from '@root/lib/feed';
 import type { DoseStatus, TodayDose } from '@root/lib/insights';
 import type { NotificationFilter } from '@root/lib/notifications';
 import { scheduleMinutesNow, scheduleParts } from '@root/lib/schedule-time';
@@ -219,4 +222,53 @@ export function batteryText(percent: number | null): string {
 /** First word of a name, for greetings ("Halo, Arya"). */
 export function firstName(name: string | null | undefined): string {
   return name?.trim().split(/\s+/)[0] || Strings.shell.caregiverFallback;
+}
+
+// --- notification center: dates, clock and pillbox presence ----------------------------
+
+const MINUTES_PER_HOUR = 60;
+
+/** "07:32" on the pillbox's wall clock. */
+export function pillboxClock(ms: number): string {
+  const p = scheduleParts(ms);
+  return api.formatTime(p.hour * MINUTES_PER_HOUR + p.minute);
+}
+
+/** "24 Okt". */
+export function formatDayShort(d: CalendarDay): string {
+  return Strings.calendar.dayMonth(d.day, Strings.calendar.monthsShort[d.month - 1]);
+}
+
+/** "24 Okt 2026". */
+export function formatDayLong(d: CalendarDay): string {
+  return Strings.calendar.dayMonthYear(d.day, Strings.calendar.monthsShort[d.month - 1], d.year);
+}
+
+/** "Senin, 24 Okt". */
+export function formatWeekday(d: CalendarDay): string {
+  const weekday = new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();
+  return Strings.calendar.dayDate(Strings.calendar.days[weekday], d.day, Strings.calendar.monthsShort[d.month - 1]);
+}
+
+/** The preset's name ("Hari Ini & Kemarin", "Semua Tanggal"), else "24 Okt - 28 Okt", for the filter button. */
+export function dateRangeLabel(range: DateRange | null, nowMs: number): string {
+  const preset = presetOfRange(range, nowMs);
+  if (!range || preset !== 'custom') return Strings.notifications.dateSheet.presets[preset];
+  const { first, last } = daysOfRange(range);
+  return Strings.notifications.rangeLabel(formatDayShort(first), formatDayShort(last));
+}
+
+/** Section heading of a day in the feed: "Hari Ini", "Kemarin" or "Senin, 24 Okt". */
+export function feedDayHeading(day: CalendarDay, nowMs: number): string {
+  const today = dayOf(nowMs);
+  if (sameDay(day, today)) return Strings.notifications.today;
+  if (sameDay(day, addDays(today, -1))) return Strings.notifications.yesterday;
+  return formatWeekday(day);
+}
+
+/** "Online", "Offline · 5 menit lalu" or "Belum pernah terhubung", with its tone. */
+export function pillboxPresence(p: Pick<Pillbox, 'online' | 'lastSeenAt'>, nowMs: number): { label: string; tone: Tone } {
+  if (p.online) return { label: Strings.shell.online, tone: 'ontime' };
+  if (p.lastSeenAt) return { label: Strings.notifications.pillboxSheet.offlineSince(formatRelative(p.lastSeenAt, nowMs)), tone: 'neutral' };
+  return { label: Strings.notifications.pillboxSheet.neverOnline, tone: 'neutral' };
 }

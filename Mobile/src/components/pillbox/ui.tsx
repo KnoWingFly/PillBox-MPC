@@ -2,7 +2,7 @@
 // through Tailwind classes; class strings are written out in full so Tailwind can find them.
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import { Children, isValidElement, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { Strings } from '@/constants/strings';
@@ -36,16 +36,34 @@ export function IconBadge({ icon, tone, size = 'md' }: { icon: IconName; tone: T
   );
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-soft' | 'success' | 'warning' | 'ghost';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'caution'
+  | 'info'
+  | 'danger'
+  | 'danger-soft'
+  | 'success'
+  | 'warning'
+  | 'ghost'
+  | 'danger-ghost';
+
+const ON_SOLID = tokens.colors.surface.DEFAULT;
 
 const BUTTON: Record<ButtonVariant, { box: string; text: string; color: string }> = {
-  primary: { box: 'bg-primary', text: 'text-white', color: '#FFFFFF' },
+  primary: { box: 'bg-primary', text: 'text-white', color: ON_SOLID },
   secondary: { box: 'bg-primary-light', text: 'text-primary-dark', color: tokens.colors.primary.dark },
-  danger: { box: 'bg-missed-solid', text: 'text-white', color: '#FFFFFF' },
+  /** Yellow with dark text ("Bunyikan Alarm"). */
+  caution: { box: 'bg-late-bright', text: 'text-ink', color: tokens.colors.ink.DEFAULT },
+  /** Blue with white text ("Buka Bilik"). */
+  info: { box: 'bg-info-bright', text: 'text-white', color: ON_SOLID },
+  danger: { box: 'bg-missed-solid', text: 'text-white', color: ON_SOLID },
   'danger-soft': { box: 'bg-missed-soft', text: 'text-missed-fg', color: tokens.colors.missed.fg },
-  success: { box: 'bg-ontime-solid', text: 'text-white', color: '#FFFFFF' },
-  warning: { box: 'bg-late-solid', text: 'text-white', color: '#FFFFFF' },
+  success: { box: 'bg-ontime-solid', text: 'text-white', color: ON_SOLID },
+  warning: { box: 'bg-late-solid', text: 'text-white', color: ON_SOLID },
   ghost: { box: 'bg-transparent', text: 'text-primary', color: tokens.colors.primary.DEFAULT },
+  /** Red text only, for a rare destructive action under a stronger one ("Hapus Akun"). */
+  'danger-ghost': { box: 'bg-transparent', text: 'text-missed-fg', color: tokens.colors.missed.fg },
 };
 
 export function Button({
@@ -91,6 +109,22 @@ export function Button({
         </>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * Buttons side by side, each at least 140 wide, wrapping onto more rows on narrow screens. Skipped
+ * children (`cond && <Button />`) leave no gap.
+ */
+export function ButtonRow({ children }: { children: ReactNode }) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {Children.toArray(children).map((child, index) => (
+        <View key={isValidElement(child) && child.key !== null ? child.key : index} className="min-w-[140px] flex-1">
+          {child}
+        </View>
+      ))}
+    </View>
   );
 }
 

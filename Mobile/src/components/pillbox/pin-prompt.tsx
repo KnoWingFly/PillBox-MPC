@@ -5,11 +5,9 @@ import { TextInput } from 'react-native';
 
 import { Strings } from '@/constants/strings';
 import * as tokens from '@/theme/tokens';
-import { DEVICE_PIN_PATTERN } from '@root/lib/devices';
+import { DEVICE_PIN_LENGTH as PIN_LENGTH, DEVICE_PIN_PATTERN } from '@root/lib/devices';
 
 import { Dialog, DialogActions, DialogHeader } from './dialog';
-
-const PIN_LENGTH = 4;
 
 export function PinPrompt({
   visible,

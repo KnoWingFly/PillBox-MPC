@@ -45,7 +45,8 @@ import { DevicesProvider, useDevices } from '@root/context/devices-context';
 import * as api from '@root/lib/api';
 import { canEdit, type ConnectPillboxResult, type Pillbox } from '@root/lib/devices';
 import type { AcceptedInvitation } from '@root/lib/members';
-import { NOTIFICATION_DELETE_SUPPORTED } from '@root/lib/notifications';
+import { DEFAULT_RANGE_PRESET, presetRange } from '@root/lib/calendar-days';
+import { NOTIFICATION_DELETE_SUPPORTED, NOTIFICATION_DELETE_VISIBLE } from '@root/lib/notifications';
 import { findAllConflicts, timezoneLabel } from '@root/lib/schedule-time';
 import type {
   AdherenceSummary,
@@ -379,7 +380,11 @@ function PillboxDashboard({
     },
     [refreshAfterDoseEvent],
   );
-  const feed = useNotificationFeed({ onArrive: handleArrive });
+  // Opens on "Hari Ini & Kemarin"; the hook shows every date instead when those two days are empty.
+  const feed = useNotificationFeed({
+    onArrive: handleArrive,
+    initialRange: () => presetRange(DEFAULT_RANGE_PRESET, Date.now()),
+  });
 
   const showToast = (text: string, tone: ToastTone) => setToast(makeToast(text, tone));
   const hideToast = useCallback((id: number) => {
@@ -495,8 +500,9 @@ function PillboxDashboard({
   const effectiveSimSlot =
     simSlotId && isSlotActive(savedSlots.find((s) => s.id === simSlotId)) ? simSlotId : (firstActiveSlot?.id ?? null);
   const draftDirty = isDraftDirty(draftSlots, savedSlots);
-  // PEMANTAU sees the schedule read-only (the backend refuses their writes anyway).
-  const canEditSchedule = api.USE_MOCK || canEdit(devices.active?.myRole ?? null);
+  // OWNER / ADMIN of the active pillbox's elderly. PEMANTAU sees the schedule, the pillbox settings
+  // and the elderly profile read-only (the backend refuses their writes anyway).
+  const canEditActive = api.USE_MOCK || canEdit(devices.active?.myRole ?? null);
   // While the server is unreachable the pillbox state is unknown, not "missed": the banner says so.
   const deviceTone = health.unreachable ? null : device ? deviceLook(device, now).tone : dashboardError ? 'missed' : null;
   const scheduleTzLabel = timezoneLabel(insights.clock?.timezone ?? AppConfig.fallbackTimezone);
@@ -757,10 +763,6 @@ function PillboxDashboard({
     if (!(await insights.setAutoSync(value))) showToast(Strings.device.autoSyncFailed, 'error');
   };
 
-  const handleTogglePreference = async (key: Parameters<typeof insights.togglePreference>[0], value: boolean) => {
-    if (!(await insights.togglePreference(key, value))) showToast(Strings.settings.prefsFailed, 'error');
-  };
-
   /** A late-dose action changed the dose: refresh what shows it. */
   const afterDoseAction = () => {
     void feed.refresh();
@@ -856,7 +858,7 @@ function PillboxDashboard({
 
   const handleSave = async () => {
     // The button is disabled on conflicts; re-check in case state changed in between.
-    if (!canEditSchedule || saving) return;
+    if (!canEditActive || saving) return;
     if (findAllConflicts(draftSlots).size > 0) {
       showToast(D.saveConflicts, 'error');
       return;
@@ -918,7 +920,7 @@ function PillboxDashboard({
                   onRetry={handleRetryDashboard}
                   now={pillboxNowMs}
                   timezoneLabel={scheduleTzLabel}
-                  canEdit={canEditSchedule}
+                  canEdit={canEditActive}
                   testing={testing}
                   alarm={alarmControl}
                   onTest={handleTestSlot}
@@ -930,9 +932,17 @@ function PillboxDashboard({
               {tab === 'notifications' && (
                 <NotificationsTab
                   feed={feed}
-                  canDelete={NOTIFICATION_DELETE_SUPPORTED}
+                  canDelete={NOTIFICATION_DELETE_SUPPORTED && NOTIFICATION_DELETE_VISIBLE}
                   now={now}
                   heading={insights.elderly?.fullName ?? devices.active?.elderlyName ?? Strings.shell.elderlyFallback}
+                  pillboxName={device?.deviceName ?? devices.active?.name ?? Strings.connect.nicknameDefault}
+                  pillboxes={devices.pillboxes}
+                  activePillbox={devices.active}
+                  pillboxLoadError={devices.loadError}
+                  onRetryPillboxes={() => void devices.refresh()}
+                  onSelectPillbox={handleSelectPillbox}
+                  slots={savedSlots}
+                  timezoneLabel={scheduleTzLabel}
                   alarmBusyId={alarmBusyId}
                   alarm={alarmControl}
                   actionBusy={doseActionBusy}
@@ -954,7 +964,7 @@ function PillboxDashboard({
                   activeId={devices.active?.id ?? null}
                   elderlyName={insights.elderly?.fullName ?? devices.active?.elderlyName ?? null}
                   clock={insights.clock}
-                  canEditDevice={api.USE_MOCK || canEdit(devices.active?.myRole ?? null)}
+                  canEditDevice={canEditActive}
                   connectionBusy={connectionBusy}
                   now={now}
                   loadError={dashboardError}
@@ -1000,23 +1010,24 @@ function PillboxDashboard({
                 <SettingsTab
                   now={now}
                   pillboxNow={pillboxNowMs}
-                  userName={user?.full_name ?? Strings.shell.caregiverFallback}
-                  email={user?.email ?? null}
-                  accountId={user?.id ?? null}
                   pillbox={devices.active}
                   elderly={insights.elderly}
                   device={device}
-                  prefs={insights.prefs}
-                  prefsError={insights.prefsError}
-                  prefsBusy={insights.prefsBusy}
-                  onTogglePreference={(key, value) => void handleTogglePreference(key, value)}
-                  onRetryPrefs={insights.refreshPrefs}
+                  insights={insights}
+                  canEditDevice={canEditActive}
+                  onToast={showToast}
                   onCallElder={() => void callElder()}
                   onOpenDevice={() => openTab('device')}
                   onAddElderly={api.USE_MOCK ? undefined : () => router.push('/elderly/new')}
                   onAddDevice={api.USE_MOCK ? undefined : () => setAddOpen(true)}
                   onOpenMembers={membersElderlyId ? openMembers : undefined}
                   onJoinWithCode={api.USE_MOCK ? undefined : () => setJoinOpen(true)}
+                  onOpenElderlyList={api.USE_MOCK ? undefined : () => router.push('/elderly')}
+                  onEditElderly={
+                    membersElderlyId && canEditActive
+                      ? () => router.push({ pathname: '/elderly/[id]/edit', params: { id: membersElderlyId } })
+                      : undefined
+                  }
                   onSignOut={handleSignOut}
                 />
               )}

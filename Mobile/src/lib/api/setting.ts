@@ -25,7 +25,11 @@ export type UpdateSettingInput = Partial<{
   display_mode: DisplayMode;
 }>;
 
-export type DeleteAccountInput = { password: string } | { confirm: 'DELETE' };
+/** The word an account without a password sends to confirm DELETE /api/setting (src/server/schemas.ts). */
+export const DELETE_ACCOUNT_CONFIRM = 'DELETE';
+
+/** An account with a password re-enters it; one without (Google only) sends the confirm word. */
+export type DeleteAccountInput = { password: string } | { confirm: typeof DELETE_ACCOUNT_CONFIRM };
 
 export type PushTokenItem = { id: string; platform: PushPlatform; device_label: string | null; created_at: string };
 

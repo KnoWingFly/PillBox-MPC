@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { subscribeToElderlyChanges } from '@root/lib/elderly';
 import {
   calibrateDeviceClock,
+  changeDevicePin,
   getDeviceClock,
   getElderlyDetail,
   getNotificationPreferences,
@@ -9,6 +11,9 @@ import {
   getWeekMissed,
   saveNotificationPreferences,
   setAutoSyncTimezone,
+  setChimeVolume as saveChimeVolume,
+  setDeviceTimezone,
+  type ChimeVolume,
   type DeviceClock,
   type ElderlyDetail,
   type NotificationPreferences,
@@ -37,7 +42,12 @@ export function useDashboardInsights(dayMs: number, enabled: boolean) {
   const [clock, setClock] = useState<DeviceClock | null>(null);
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [prefsError, setPrefsError] = useState(false);
-  const [prefsBusy, setPrefsBusy] = useState<PreferenceToggle | null>(null);
+  // Notification preferences change on screen at once and are saved behind it (savePreferences).
+  // `prefsShown` is what the switches show, `prefsSaved` the server's last answer, `prefsFlush` the
+  // save loop while it runs.
+  const prefsShown = useRef<NotificationPreferences | null>(null);
+  const prefsSaved = useRef<NotificationPreferences | null>(null);
+  const prefsFlush = useRef<Promise<boolean> | null>(null);
   // Read inside callbacks without re-creating them each tick of the pillbox clock.
   const dayRef = useRef(dayMs);
   useEffect(() => {
@@ -105,53 +115,99 @@ export function useDashboardInsights(dayMs: number, enabled: boolean) {
     );
   }, [track, refreshDoses]);
 
+  const showPrefs = useCallback((value: NotificationPreferences) => {
+    prefsShown.current = value;
+    if (mounted.current) setPrefs(value);
+  }, []);
+
   const refreshPrefs = useCallback(() => {
     track(
       'prefs',
       getNotificationPreferences,
       (value) => {
-        setPrefs(value);
+        prefsSaved.current = value;
         setPrefsError(false);
+        // A save is running: the switches hold changes this answer does not know about yet.
+        if (!prefsFlush.current) showPrefs(value);
       },
       () => setPrefsError(true),
     );
+  }, [track, showPrefs]);
+
+  const refreshElderly = useCallback(() => {
+    track('elderly', getElderlyDetail, setElderly, () => undefined);
   }, [track]);
 
   const refreshAll = useCallback(() => {
     refreshDoses();
     refreshClock();
-    track('elderly', getElderlyDetail, setElderly, () => undefined);
+    refreshElderly();
     refreshPrefs();
-  }, [refreshDoses, refreshClock, refreshPrefs, track]);
+  }, [refreshDoses, refreshClock, refreshElderly, refreshPrefs]);
 
   useEffect(() => {
     if (enabled) refreshAll();
   }, [enabled, refreshAll]);
 
-  /** Optimistic toggle; returns false (and restores the old value) when saving failed. */
-  const togglePreference = async (key: PreferenceToggle, value: boolean): Promise<boolean> => {
-    if (!prefs || prefsBusy) return false;
-    const before = prefs;
-    const next = { ...prefs, [key]: value };
-    setPrefs(next);
-    setPrefsBusy(key);
-    try {
-      setPrefs(await saveNotificationPreferences(next));
-      return true;
-    } catch {
-      setPrefs(before);
-      return false;
-    } finally {
-      setPrefsBusy(null);
+  // The profile was edited on its own screen ("Edit Profil Lansia"): show the new name, age, phone.
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeToElderlyChanges(refreshElderly);
+  }, [enabled, refreshElderly]);
+
+  /**
+   * Sends what the switches show until the server has it. The PUT replaces the whole object, so two
+   * requests never overlap: changes made while one runs go out together in the next, and only the
+   * newest state is sent.
+   */
+  const flushPrefs = async (): Promise<boolean> => {
+    for (;;) {
+      const wanted = prefsShown.current;
+      if (!wanted) return false;
+      try {
+        const saved = await saveNotificationPreferences(wanted);
+        prefsSaved.current = saved;
+        if (prefsShown.current === wanted) {
+          showPrefs(saved);
+          return true;
+        }
+      } catch {
+        if (prefsShown.current === wanted) {
+          // Nothing newer to send: back to what the server has.
+          if (prefsSaved.current) showPrefs(prefsSaved.current);
+          return false;
+        }
+      }
+      // Changed again while the request ran: the next one carries this change too.
     }
   };
 
-  const setAutoSync = async (value: boolean): Promise<boolean> => {
+  /**
+   * Shows the changed preferences at once and saves them behind the screen; nothing is locked
+   * meanwhile. Resolves false when saving failed: the switches are back at the saved values then.
+   */
+  const savePreferences = (change: (current: NotificationPreferences) => NotificationPreferences): Promise<boolean> => {
+    const current = prefsShown.current;
+    if (!current) return Promise.resolve(false);
+    generations.current.prefs += 1; // a load still in flight must not put the old values back
+    showPrefs(change(current));
+    prefsFlush.current ??= flushPrefs().finally(() => {
+      prefsFlush.current = null;
+      generations.current.prefs += 1; // a load sent while saving may predate the last save
+    });
+    return prefsFlush.current;
+  };
+
+  const togglePreference = (key: PreferenceToggle, value: boolean): Promise<boolean> =>
+    savePreferences((current) => ({ ...current, [key]: value }));
+
+  /** Optimistic change of the clock card's values; restores them when the request fails. */
+  const changeClock = async (patch: Partial<DeviceClock>, request: () => Promise<void>): Promise<boolean> => {
     if (!clock) return false;
     const before = clock;
-    setClock({ ...clock, autoSyncTimezone: value });
+    setClock({ ...clock, ...patch });
     try {
-      await setAutoSyncTimezone(value);
+      await request();
       return true;
     } catch {
       setClock(before);
@@ -159,10 +215,24 @@ export function useDashboardInsights(dayMs: number, enabled: boolean) {
     }
   };
 
+  const setAutoSync = (value: boolean) => changeClock({ autoSyncTimezone: value }, () => setAutoSyncTimezone(value));
+
+  const setChimeVolume = (level: ChimeVolume) => changeClock({ chimeVolume: level }, () => saveChimeVolume(level));
+
+  /** Manual timezone (turns automatic sync off). The reload moves "today" and dose times to it. */
+  const setTimezone = async (timezone: string): Promise<boolean> => {
+    const saved = await changeClock({ timezone, autoSyncTimezone: false }, () => setDeviceTimezone(timezone));
+    if (saved) refreshClock();
+    return saved;
+  };
+
   const calibrate = async (pin: string) => {
     await calibrateDeviceClock(pin);
     refreshClock();
   };
+
+  /** Throws the backend error (CURRENT_PIN_INCORRECT, TOO_MANY_ATTEMPTS, ...) for the dialog to show. */
+  const changePin = (currentPin: string, newPin: string) => changeDevicePin(currentPin, newPin);
 
   return {
     todayDoses,
@@ -173,13 +243,16 @@ export function useDashboardInsights(dayMs: number, enabled: boolean) {
     clock,
     prefs,
     prefsError,
-    prefsBusy,
     refreshDoses,
     refreshPrefs,
     refreshAll,
     togglePreference,
+    savePreferences,
     setAutoSync,
+    setChimeVolume,
+    setTimezone,
     calibrate,
+    changePin,
   };
 }
 

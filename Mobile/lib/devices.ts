@@ -74,7 +74,8 @@ function mockUnsupported(): never {
 }
 
 /** Same rule as the backend's device_pin (exactly 4 digits). */
-export const DEVICE_PIN_PATTERN = /^\d{4}$/;
+export const DEVICE_PIN_LENGTH = 4;
+export const DEVICE_PIN_PATTERN = new RegExp(`^\\d{${DEVICE_PIN_LENGTH}}$`);
 
 async function elderlyProfiles(): Promise<ElderlyListItem[]> {
   // TODO(backend-branch): more than 100 elderly profiles would need paging.

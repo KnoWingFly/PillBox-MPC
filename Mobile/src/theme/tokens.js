@@ -22,11 +22,14 @@ const colors = {
   ink: { DEFAULT: '#0F172A', muted: '#475569', subtle: '#64748B' },
   line: { DEFAULT: '#E2E8F0', strong: '#64748B' }, // decorative dividers; control borders (>= 3:1)
   // Status colors. fg = text/icon on soft; solid = filled buttons/accents with white text.
-  ontime: { fg: '#166534', soft: '#F0FDF4', solid: '#15803D', border: '#BBF7D0' }, // Tepat waktu (green)
-  late: { fg: '#92400E', soft: '#FFFBEB', solid: '#B45309', border: '#FDE68A' }, // Terlambat (amber)
-  missed: { fg: '#991B1B', soft: '#FEF2F2', solid: '#B91C1C', border: '#FECACA' }, // Terlewat / danger (red)
+  // bright = saturated accent: notification card outlines (decorative, the status is also in the
+  // icon and text), and late.bright is the yellow "Bunyikan Alarm" button (ink text on it: 11.2).
+  ontime: { fg: '#166534', soft: '#F0FDF4', solid: '#15803D', border: '#BBF7D0', bright: '#4ADE80' }, // Tepat waktu (green)
+  late: { fg: '#92400E', soft: '#FFFBEB', solid: '#B45309', border: '#FDE68A', bright: '#FBBF24' }, // Terlambat (amber)
+  missed: { fg: '#991B1B', soft: '#FEF2F2', solid: '#B91C1C', border: '#FECACA', bright: '#F87171' }, // Terlewat / danger (red)
   battery: { fg: '#455A64', soft: '#ECEFF1' }, // blue-grey
-  info: { fg: '#075985', soft: '#F0F9FF', solid: '#0369A1' }, // Sistem
+  // info.bright: the blue "Buka Bilik" button (Bootstrap primary; white text on it: 4.51).
+  info: { fg: '#075985', soft: '#F0F9FF', solid: '#0369A1', bright: '#0D6EFD' }, // Sistem
 };
 
 /** Allowed spacing steps (px). Tailwind's default scale already matches: 1=4, 2=8, 3=12, 4=16, 6=24, 8=32. */

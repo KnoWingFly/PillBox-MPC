@@ -1,9 +1,9 @@
-// Pure helpers for the "Tambah Profil Lansia" form. Mirrors Backend/app/schemas/elderly.py ElderlyIn
-// (name length, birth date range, E.164 phone) so most mistakes are caught before the request.
+// Pure helpers for the "Tambah / Edit Profil Lansia" forms. Mirrors Backend/app/schemas/elderly.py
+// ElderlyIn (name length, birth date range, E.164 phone) so most mistakes are caught before the request.
 import { AppConfig } from '@/config';
 import { Strings } from '@/constants/strings';
 import { normalizeIdPhone } from '@/lib/phone';
-import type { ElderlyIn, Gender } from '@root/lib/elderly';
+import { validationFields, type ElderlyIn, type ElderlyProfile, type Gender } from '@root/lib/elderly';
 
 const E = Strings.elderlyForm.errors;
 
@@ -118,9 +118,56 @@ export function toElderlyIn(values: ElderlyFormValues): ElderlyIn {
 }
 
 /** Backend 422 field (ElderlyIn key) -> form field, with the Indonesian message for it. */
-export const SERVER_FIELD_ERRORS: Record<keyof ElderlyIn, { field: ElderlyFormField; message: string }> = {
+export const SERVER_FIELD_ERRORS: Partial<Record<keyof ElderlyIn, { field: ElderlyFormField; message: string }>> = {
   full_name: { field: 'fullName', message: E.nameInvalid },
   birth_date: { field: 'birthDate', message: E.birthDateInvalid },
   gender: { field: 'gender', message: E.genderRequired }, // only an unknown enum value reaches the server
   contact_phone: { field: 'phone', message: E.phoneInvalid },
 };
+
+/** Form errors for a backend 422; empty when the error is not about a field of this form. */
+export function serverFormErrors(err: unknown): ElderlyFormErrors {
+  const mapped: ElderlyFormErrors = {};
+  for (const key of Object.keys(validationFields(err)) as (keyof ElderlyIn)[]) {
+    const target = SERVER_FIELD_ERRORS[key];
+    if (target) mapped[target.field] = target.message;
+  }
+  return mapped;
+}
+
+// --- editing an existing profile ---------------------------------------------------
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** YYYY-MM-DD from the API -> MM/DD/YYYY for the form ('' when absent). */
+export function dateInputFromIso(iso: string | null): string {
+  const match = iso ? ISO_DATE.exec(iso) : null;
+  return match ? `${match[2]}/${match[3]}/${match[1]}` : '';
+}
+
+/** What "Edit Profil Lansia" starts with. The phone shows as stored (E.164), which the form accepts. */
+export function formValuesFromProfile(profile: ElderlyProfile): ElderlyFormValues {
+  return {
+    fullName: profile.full_name,
+    birthDate: dateInputFromIso(profile.birth_date),
+    gender: profile.gender,
+    phone: profile.contact_phone ?? '',
+  };
+}
+
+export function sameFormValues(a: ElderlyFormValues, b: ElderlyFormValues): boolean {
+  return (
+    a.fullName.trim() === b.fullName.trim() &&
+    a.birthDate.trim() === b.birthDate.trim() &&
+    a.gender === b.gender &&
+    a.phone.trim() === b.phone.trim()
+  );
+}
+
+/**
+ * PUT body for an edited profile. PUT replaces the whole profile, so the fields this form does not
+ * show (nickname, notes) go back as they were; an emptied optional field is cleared.
+ */
+export function toElderlyUpdate(values: ElderlyFormValues, profile: ElderlyProfile): ElderlyIn {
+  return { ...toElderlyIn(values), nickname: profile.nickname, notes: profile.notes };
+}

@@ -15,8 +15,13 @@ const KEYS = {
   pushTokenId: 'pillcare.push_token_id',
   /** Epoch ms of the interactive login; caps a remembered session at SESSION_MAX_AGE_MS. */
   loginAt: 'pillcare.login_at',
+  /** How the session was started (SignInMethod); sessions from before it was recorded have none. */
+  signInMethod: 'pillcare.sign_in_method',
 } as const;
 type Key = keyof typeof KEYS;
+
+export const SIGN_IN_METHODS = ['password', 'google'] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 
 /** A remembered session ends this long after the user last typed credentials. */
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -150,7 +155,7 @@ export const tokenStore = {
    * Every other store is cleared so a previous remembered session cannot linger beside a new one;
    * the target store is overwritten in place, never emptied first.
    */
-  async startSession(accessToken: string, refreshToken: string, remember: boolean) {
+  async startSession(accessToken: string, refreshToken: string, remember: boolean, method: SignInMethod) {
     const target: Backend = isWeb ? (remember ? 'local' : 'session') : remember ? 'secure' : 'memory';
     await Promise.all((Object.keys(KEYS) as Key[]).map((key) => removeEverywhere(key, target)));
     backend = target;
@@ -159,6 +164,7 @@ export const tokenStore = {
       ['refresh', refreshToken],
       ['access', accessToken],
       ['loginAt', String(Date.now())],
+      ['signInMethod', method],
     ]);
   },
   /** Stores a rotated token pair in whichever store the current session uses. */
@@ -174,6 +180,10 @@ export const tokenStore = {
     return Number.isFinite(value) ? value : null;
   },
   markLoginNow: () => set('loginAt', String(Date.now())),
+  async getSignInMethod(): Promise<SignInMethod | null> {
+    const raw = await get('signInMethod');
+    return SIGN_IN_METHODS.find((method) => method === raw) ?? null;
+  },
   async clear() {
     await Promise.all((Object.keys(KEYS) as Key[]).map((key) => removeEverywhere(key)));
     backend = isWeb ? null : 'secure';

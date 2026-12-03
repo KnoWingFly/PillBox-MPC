@@ -7,8 +7,8 @@ import { Strings } from '@/constants/strings';
 import { usePolling } from '@/hooks/use-polling';
 import { authApi, deviceTimezone, type RegisterInput } from '@/lib/api/auth';
 import { ApiError, onSessionExpired, type TokenResponse } from '@/lib/api/client';
-import { settingApi } from '@/lib/api/setting';
-import { SESSION_MAX_AGE_MS, tokenStore } from '@/lib/api/token-store';
+import { settingApi, type DeleteAccountInput, type Setting } from '@/lib/api/setting';
+import { SESSION_MAX_AGE_MS, tokenStore, type SignInMethod } from '@/lib/api/token-store';
 import { getGoogleIdToken, googleSignOut } from '@/lib/google-signin';
 import { perfLoginStep } from '@/lib/perf';
 import { registerPushToken, unregisterPushToken } from '@/lib/push-token';
@@ -21,6 +21,8 @@ export type AuthUser = { id: string; full_name: string; email?: string };
 type AuthContextValue = {
   status: AuthStatus;
   user: AuthUser | null;
+  /** How this session was started; null for sessions from before the app recorded it. */
+  signInMethod: SignInMethod | null;
   /** Kept for existing callers. */
   isLoading: boolean;
   isLoggedIn: boolean;
@@ -36,6 +38,13 @@ type AuthContextValue = {
   signOut: () => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
   resetPassword: (email: string, otpCode: string, newPassword: string) => Promise<void>;
+  /** After the profile was saved (Pengaturan): the shell shows the new name at once. */
+  applyProfile: (setting: Setting) => void;
+  /**
+   * DELETE /api/setting, then ends the session on this phone. Throws when the server refuses
+   * (wrong password, still OWNER of an elderly profile), and the session stays.
+   */
+  deleteAccount: (body: DeleteAccountInput) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -70,6 +79,7 @@ export function useAuthContext(): AuthContextValue {
 export default function AuthProvider({ children }: PropsWithChildren) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [signInMethod, setSignInMethod] = useState<SignInMethod | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   // Read by the session-expired listener: a request still in flight after logout also gets a 401,
   // which must not show "Sesi berakhir" on the login screen.
@@ -81,6 +91,7 @@ export default function AuthProvider({ children }: PropsWithChildren) {
   const markSignedOut = useCallback(() => {
     resetPillboxSession();
     setUser(null);
+    setSignInMethod(null);
     setStatus('signedOut');
   }, []);
 
@@ -126,6 +137,8 @@ export default function AuthProvider({ children }: PropsWithChildren) {
         }
         // Sessions stored before the 30-day cap existed have no login time: start counting now.
         if ((await tokenStore.getLoginAt()) === null) await tokenStore.markLoginNow();
+        const method = await tokenStore.getSignInMethod();
+        if (!cancelled) setSignInMethod(method);
         await loadProfile();
         if (cancelled) return;
         setStatus('signedIn');
@@ -173,22 +186,26 @@ export default function AuthProvider({ children }: PropsWithChildren) {
     return () => sub.remove();
   }, [status, endSession]);
 
-  const startSession = useCallback(async (tokens: TokenResponse, nextUser: AuthUser, remember: boolean) => {
-    // Web: no refresh token in the body, it is in the HttpOnly cookie (src/constants/auth.ts).
-    await tokenStore.startSession(tokens.access_token, tokens.refresh_token ?? COOKIE_SESSION_MARKER, remember);
-    resetPillboxSession(); // never reuse the previous account's pillbox selection
-    setSessionNotice(null);
-    setUser(nextUser);
-    setStatus('signedIn');
-    void registerPushToken();
-  }, []);
+  const startSession = useCallback(
+    async (tokens: TokenResponse, nextUser: AuthUser, remember: boolean, method: SignInMethod) => {
+      // Web: no refresh token in the body, it is in the HttpOnly cookie (src/constants/auth.ts).
+      await tokenStore.startSession(tokens.access_token, tokens.refresh_token ?? COOKIE_SESSION_MARKER, remember, method);
+      resetPillboxSession(); // never reuse the previous account's pillbox selection
+      setSessionNotice(null);
+      setUser(nextUser);
+      setSignInMethod(method);
+      setStatus('signedIn');
+      void registerPushToken();
+    },
+    [],
+  );
 
   const signIn = useCallback<AuthContextValue['signIn']>(
     async (email, password, remember) => {
       perfLoginStep('password_login_sent');
       const res = await authApi.login({ email, password, remember });
       perfLoginStep('password_login_returned');
-      await startSession(res, { id: res.caregiver.id, full_name: res.caregiver.full_name, email }, remember);
+      await startSession(res, { id: res.caregiver.id, full_name: res.caregiver.full_name, email }, remember, 'password');
     },
     [startSession],
   );
@@ -197,7 +214,7 @@ export default function AuthProvider({ children }: PropsWithChildren) {
   const signUp = useCallback<AuthContextValue['signUp']>(
     async (input) => {
       const res = await authApi.register({ ...input, timezone: deviceTimezone() });
-      await startSession(res, { id: res.caregiver.id, full_name: res.caregiver.full_name, email: input.email }, true);
+      await startSession(res, { id: res.caregiver.id, full_name: res.caregiver.full_name, email: input.email }, true, 'password');
     },
     [startSession],
   );
@@ -209,7 +226,7 @@ export default function AuthProvider({ children }: PropsWithChildren) {
         const res = await authApi.google({ supabase_access_token: supabaseAccessToken, timezone: deviceTimezone(), remember });
         perfLoginStep('google_exchange_returned');
         stage = 'save_app_session';
-        await startSession(res, res.caregiver, remember);
+        await startSession(res, res.caregiver, remember, 'google');
       } catch (err) {
         throw withGoogleSignInStage(err, stage);
       }
@@ -282,10 +299,29 @@ export default function AuthProvider({ children }: PropsWithChildren) {
     await authApi.resetPassword({ email, otp_code: otpCode, new_password: newPassword });
   }, []);
 
+  const applyProfile = useCallback((setting: Setting) => {
+    setUser({ id: setting.id, full_name: setting.full_name, email: setting.email });
+  }, []);
+
+  const deleteAccount = useCallback(
+    async (body: DeleteAccountInput) => {
+      await settingApi.deleteAccount(body);
+      // Requests still in flight now fail with 401: that must not show "Sesi berakhir" instead.
+      statusRef.current = 'signedOut';
+      // The server deleted the sessions and push tokens with the account: only this phone's copy is left.
+      await tokenStore.clear();
+      await googleSignOut();
+      setSessionNotice(Strings.session.accountDeleted);
+      markSignedOut();
+    },
+    [markSignedOut],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
       user,
+      signInMethod,
       isLoading: status === 'loading',
       isLoggedIn: status === 'signedIn',
       sessionNotice,
@@ -297,10 +333,13 @@ export default function AuthProvider({ children }: PropsWithChildren) {
       signOut,
       forgotPassword,
       resetPassword,
+      applyProfile,
+      deleteAccount,
     }),
     [
       status,
       user,
+      signInMethod,
       sessionNotice,
       clearSessionNotice,
       signIn,
@@ -310,6 +349,8 @@ export default function AuthProvider({ children }: PropsWithChildren) {
       signOut,
       forgotPassword,
       resetPassword,
+      applyProfile,
+      deleteAccount,
     ],
   );
 

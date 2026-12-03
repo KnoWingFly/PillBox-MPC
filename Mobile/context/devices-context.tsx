@@ -11,6 +11,7 @@ import { usePolling } from '@/hooks/use-polling';
 import * as api from '@root/lib/api';
 import * as devices from '@root/lib/devices';
 import type { Pillbox } from '@root/lib/devices';
+import { subscribeToElderlyChanges } from '@root/lib/elderly';
 
 type DevicesValue = {
   /** Visible pillboxes (hidden ones excluded); null until the first load finishes. */
@@ -156,6 +157,10 @@ export function DevicesProvider({ children }: PropsWithChildren) {
 
   // A role change (invited, removed, access changed) arrives as a push: reload at once.
   useEffect(() => api.subscribeToRoleChanges(() => void refresh()), [refresh]);
+
+  // A profile edited or deleted on its own screen: names change, and deleting a profile unpairs its
+  // pillboxes (the active one may be gone).
+  useEffect(() => subscribeToElderlyChanges(() => void refresh()), [refresh]);
 
   const select = useCallback(
     (id: string) => {

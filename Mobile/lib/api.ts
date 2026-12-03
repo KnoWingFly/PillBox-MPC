@@ -19,6 +19,7 @@ import {
 import { tokenStore } from '@/lib/api/token-store';
 import { newCorrelationId, perfEnabled, perfLog } from '@/lib/perf';
 
+import type { DateRange } from './feed';
 import { resetScheduleTimezone, scheduleDateKey } from './schedule-time';
 
 import { SLOT_IDS } from './types';
@@ -1010,11 +1011,17 @@ export async function fetchBackendNotifications(
   limit: number,
   elderlyId: string | null = null,
   deviceId: string | null = null,
+  range: DateRange | null = null,
 ): Promise<{ items: AppNotification[]; total: number; unreadCount: number }> {
   const query = new URLSearchParams({ tab, page: String(page), limit: String(limit) });
   if (elderlyId) query.set('elderly_id', elderlyId);
   // One pillbox's feed plus its elderly's device-less rows; unread_count follows it (handoff 4).
   if (deviceId) query.set('device_id', deviceId);
+  // "Rentang Tanggal" (half-open, UTC ISO 8601); like `tab` it does not change unread_count.
+  if (range) {
+    query.set('created_from', new Date(range.from).toISOString());
+    query.set('created_before', new Date(range.before).toISOString());
+  }
   const res = await backend<BackendNotificationPage>(`/notifications?${query.toString()}`);
   return { items: res.data.map(toAppNotification), total: res.total, unreadCount: res.unread_count };
 }

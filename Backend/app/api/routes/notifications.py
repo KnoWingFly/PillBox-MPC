@@ -33,9 +33,26 @@ async def list_notifications(
     tab: Tab = Query("ALL"),
     elderly_id: UUID | None = Query(None),
     device_id: UUID | None = Query(None, description="only this pillbox's feed (plus its elderly's device-less rows)"),
+    created_from: datetime | None = Query(None, description="only rows created at or after this instant (ISO 8601 with offset)"),
+    created_before: datetime | None = Query(None, description="only rows created before this instant (ISO 8601 with offset)"),
 ) -> NotificationPage:
+    """Date range filter (the app's "Rentang Tanggal"): half-open [created_from, created_before).
+    The app computes the day boundaries in the pillbox's timezone, so both must carry an offset.
+    Like `tab`, the range narrows `total` and `data` but not `unread_count`."""
+    if any(t is not None and t.tzinfo is None for t in (created_from, created_before)):
+        raise unprocessable("VALIDATION_ERROR", "created_from and created_before need a timezone offset")
+    if created_from is not None and created_before is not None and created_from >= created_before:
+        raise unprocessable("VALIDATION_ERROR", "created_from must be before created_before")
     items, total, unread = await svc.list_feed(
-        db, user, tab, elderly_id, pagination.offset, pagination.limit, device_id=device_id
+        db,
+        user,
+        tab,
+        elderly_id,
+        pagination.offset,
+        pagination.limit,
+        device_id=device_id,
+        created_from=created_from,
+        created_before=created_before,
     )
     return NotificationPage(unread_count=unread, data=items, page=pagination.page, limit=pagination.limit, total=total)
 

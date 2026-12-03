@@ -40,6 +40,13 @@ export const serverConfig = {
   emailSendTimeoutMs: intFromEnv(process.env.EMAIL_SEND_TIMEOUT_MS, 10_000, 1_000),
   /** Seconds suggested in Retry-After when the database is unavailable. */
   dbUnavailableRetryAfterSeconds: 5,
+  /**
+   * Prisma interactive transactions (refresh rotation, sign-up): how long to wait for a pooled
+   * connection, and how long the transaction may run. Prisma's defaults (2 s / 5 s) are too short
+   * for a cold connection to a far Supabase region, where opening one alone takes ~3 s.
+   */
+  dbTransactionMaxWaitMs: intFromEnv(process.env.DB_TRANSACTION_MAX_WAIT_MS, 10_000, 1_000),
+  dbTransactionTimeoutMs: intFromEnv(process.env.DB_TRANSACTION_TIMEOUT_MS, 15_000, 1_000),
 
   limits: {
     loginPerEmail: limit(process.env.RATE_LOGIN_PER_EMAIL, 10, process.env.RATE_LOGIN_WINDOW_MINUTES, 15),
