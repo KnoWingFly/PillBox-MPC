@@ -78,12 +78,14 @@ export function userAgent(request: Request): string | null {
 const MAX_IP_LENGTH = 64;
 
 /**
- * The caller's IP as reported by the proxy in front of the server (first X-Forwarded-For hop, or
- * X-Real-IP); null when there is none, e.g. the Expo dev server reached directly. Per-IP limits are
- * skipped then, so local clients never share one bucket.
+ * The caller's IP from the one header the platform or proxy in front guarantees
+ * (`serverConfig.clientIpHeader`; first hop if it holds a list). A raw X-Forwarded-For from the
+ * client is never trusted. null when no header is configured or it is missing, e.g. the Expo dev
+ * server reached directly: per-IP limits are skipped then, so local clients never share one bucket.
  */
 export function clientIp(request: Request): string | null {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const ip = forwarded || request.headers.get('x-real-ip')?.trim();
+  const header = serverConfig.clientIpHeader;
+  if (!header) return null;
+  const ip = request.headers.get(header)?.split(',')[0]?.trim();
   return ip ? ip.slice(0, MAX_IP_LENGTH) : null;
 }

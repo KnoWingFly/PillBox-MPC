@@ -139,6 +139,18 @@ Audit menyeluruh terhadap keamanan, otorisasi, perangkat IoT, aplikasi mobile, p
 
 > **Pembaruan 24 Nov 2026 (sore).** Urutan 2 dan 3 sudah diimplementasi di working tree (belum di-commit, test backend belum dijalankan; migrasi `0010`–`0011` sudah diterapkan ke database bersama): A1 dan A2 tertutup di kode; S1 dimitigasi (batas undangan per user, endpoint email ditandai *deprecated*, undangan berkode tidak memerlukan email sama sekali); S2 tertutup untuk undangan berkode (`PENDING` sampai diterima), sedangkan endpoint email lama tetap langsung menambahkan sampai dihapus. Rincian: `docs/ROLES_FEATURE_PLAN.md`, "Status implementasi".
 
+> **Pembaruan 3 Des 2026.** Di branch `chore/status-a-items` (rincian: `docs/PROJECT_STATUS.md`, bagian A):
+> - **O3:** CI di `.github/workflows/ci.yml` (pytest Backend dengan Postgres, pytest emulator offscreen, `tsc` dan lint Mobile).
+> - **S8 (sebagian):** header keamanan di `Mobile/vercel.json` (HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP terbatas). Refresh token di cookie `HttpOnly` sudah ada sejak PR #5.
+> - **S4:** IP klien hanya dari header tepercaya (`CLIENT_IP_HEADER`, default `x-vercel-forwarded-for` di Vercel). `X-Forwarded-For` mentah tidak dipercaya lagi.
+> - **S5 (sebagian):** `PROVISIONING_TOKEN` minimal 43 karakter; token yang lebih pendek mematikan provisioning. Batas percobaan dan catatan audit provisioning belum ada.
+> - **S6:** validator `JWT_ACCESS_SECRET` minimal 32 karakter.
+> - **S7:** `/docs`, `/redoc`, `/openapi.json` mati bila `ENVIRONMENT=production` (bisa diubah dengan `API_DOCS_ENABLED`).
+> - **S10:** minimum secret perangkat 43 karakter, dan nilai lebih rendah dinaikkan ke 43.
+> - **C5 (sebagian):** `explore.tsx` dihapus.
+> - **O7:** indeks redundan sudah dihapus di migrasi `0008`.
+> - **P2:** aplikasi tidak lagi menjanjikan WhatsApp. Isian nomor di Buat Akun tetap ada karena `phone_number` wajib di kontrak register, tetapi labelnya sekarang "Nomor HP". `whatsapp_number` di preferensi notifikasi tidak punya isian di aplikasi.
+
 | Urutan | Perbaikan | Menutup | Perkiraan ukuran |
 |---|---|---|---|
 | 1 | Cherry-pick `a3bac7f` + test untuk `PUT` jadwal tunggal | C1 | Kecil |

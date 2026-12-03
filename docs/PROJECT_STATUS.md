@@ -1,6 +1,6 @@
 # PillCare: Status Project, Phase, dan To-Do
 
-**Per 24 Nov 2026.** Dasar analisis: `origin/main` di commit **`f5a85cd`** (17 Nov 2026), ditambah semua branch remote. Dokumen ini menggantikan laporan verifikasi lama 17 Okt.
+**Per 24 Nov 2026, diperbarui 3 Des 2026.** Dasar analisis awal: `origin/main` di commit **`f5a85cd`** (17 Nov 2026), ditambah semua branch remote. Pembaruan 3 Des: `git fetch --all`, cek semua branch remote terhadap `feat/roles-invitations` (`b03ca47`), uji merge PR #5 dengan `git merge-tree`, dan to-do (bagian 7) disusun ulang menurut apa yang bisa dikerjakan lebih dulu. Dokumen ini menggantikan laporan verifikasi lama 17 Okt.
 
 **Metode.** Membaca riwayat git, diff, dan kode di `main`. Test emulator dijalankan (hasil di bagian 7). Test backend **tidak** dijalankan karena butuh database uji terpisah (`TEST_DATABASE_URL`). Aplikasi, deployment Vercel, dan build EAS tidak dijalankan.
 
@@ -30,28 +30,27 @@
    - konfigurasi build **EAS**.
    Backend dan SmartDevice **tidak berubah** sejak 4 Nov (`f40b196`).
 3. **Fungsi inti sudah lengkap.** Provisioning, pairing dengan PIN, jadwal 8 slot, sinkron jadwal lewat WebSocket, penilaian dosis (TAKEN/MISSED), notifikasi realtime, offline-first di emulator, role per lansia, dan rate limit autentikasi semuanya ada di kode.
-4. **Yang belum:**
-   - push notification ke HP (masih stub);
-   - hosting backend (belum diputuskan);
-   - halaman jadwal untuk profil lansia baru (masih placeholder);
-   - beberapa permintaan backend dari tim mobile (`Mobile/BACKEND_HANDOFF.md` item 5, 6, 7, 9).
-5. **Satu bug lama masih ada:** `PUT /devices/{id}/schedules/{schedule_id}` masih menyimpan jam sebagai string (🐞 B1). Perbaikannya sudah ada di branch `hezki` (`a3bac7f`) sejak 5 Okt, tetapi belum pernah di-merge. Aplikasi tidak memakai endpoint ini (ia memakai simpan batch), tetapi Postman dan klien lain memakainya.
+4. **Pembaruan 24 Nov (PR #4, di-merge ke `main` 3 Des):** push notification, halaman jadwal profil lansia, Roles dan undangan berkode, mute per pillbox, factory reset, sesi auth (handoff 5–9), perbaikan B1 dan B2, serta konfigurasi hosting backend.
+5. **Pembaruan 3 Des:** PR #5 (`feat/mobile-ui-onboarding-auth`) mendesain ulang onboarding dan menggabungkan Masuk/Buat akun menjadi satu alur. Di-merge ke `main` 3 Des, setelah PR #4.
+6. **Yang belum:** backend belum di-hosting, push belum dicoba di HP sungguhan, test backend belum pernah dijalankan. Rincian di bagian 7.
 
 ---
 
 ## 2. Posisi branch dan git
 
-| Branch | Commit teratas | Status terhadap `main` |
-|---|---|---|
-| `main` (remote) | `f5a85cd` (17 Nov) | Cabang utama, berisi semua pekerjaan |
-| `hezki` | `ed561bb` (6 Nov) | 8 commit di luar `main`, tetapi isinya hanya **1 baris**: perbaikan `PUT` jadwal (`a3bac7f`). Sisanya commit merge |
-| `backend/connect-pillbox`, `feat/*`, `fix/*`, `frontend/connect-pillbox` | lama | Sudah ter-merge ke `main`. Aman untuk dihapus di GitHub bila tim setuju |
+Per 3 Des 2026 (setelah `git fetch --all --prune`):
 
-**Kondisi repo lokal (komputer ini):**
-- `main` lokal **2 commit di depan** `origin/main`, belum di-push:
-  - `7144b33` menambah `docs/WEBSOCKET_DEEP_DIVE.md`;
-  - `8d595aa` adalah commit merge dari `git pull`.
-- Ada 2 stash GitHub Desktop (10 Nov). `stash@{1}` berisi catatan tugas mata kuliah (laporan auth, panduan UTS, diagram). Isinya sudah dikembalikan ke `docs/notes/` (lokal saja, tidak ikut git). Stash tidak dihapus.
+| Branch | Commit teratas | Status |
+|---|---|---|
+| `main` (remote) | `039f752` (3 Des) | Memuat semua pekerjaan: PR #4 (merge `df607e5`) dan PR #5 (merge `039f752`) |
+| `feat/roles-invitations` | `b03ca47` (24 Nov) | **PR #4, MERGED** 3 Des. Aman dihapus |
+| `feat/mobile-ui-onboarding-auth` | `dbe3f22` (3 Des) | **PR #5, MERGED** 3 Des: redesign onboarding (`ee733fc`), alur Masuk/Buat akun digabung (`3362ef2`), `.gitignore` skill pribadi (`dbe3f22`). Hanya Mobile. Aman dihapus |
+| `hezki` | `d865cbc` (30 Nov) | Commit merge dari `feat/roles-invitations`. Isinya **identik** dengan `b03ca47` (diff kosong); satu-satunya commit sendiri (`a3bac7f`) sudah masuk lewat cherry-pick `c0abc74`. Aman dihapus |
+| `backend/connect-pillbox`, `feat/*` lain, `fix/*`, `frontend/connect-pillbox` | lama | Sudah ter-merge. Aman dihapus di GitHub bila tim setuju |
+
+**PR #4 + PR #5:** tidak ada konflik. File yang diubah keduanya hanya `Mobile/src/app/_layout.tsx` dan `Mobile/src/constants/strings.ts`. Hasil gabungan diuji sebelum merge (lihat to-do A.1).
+
+**Kondisi repo lokal:** ada 2 stash GitHub Desktop (10 Nov) berisi catatan tugas mata kuliah, sudah disalin ke `docs/notes/` (lokal saja). Stash tidak dihapus.
 
 ---
 
@@ -135,7 +134,7 @@
 
 - ✅ **19 tabel**: 13 dari migrasi SQL backend (`0001`–`0011` diterapkan) dan 6 dari Prisma (termasuk `auth_attempts`). Kepemilikan per tabel: `docs/ai/architecture.md`.
 - ✅ RLS aktif di semua tabel tanpa policy, sehingga hanya server yang bisa membaca.
-- 🟡 Indeks `notifications_event_key_idx` redundan (audit L6). Menghapusnya butuh persetujuan karena destruktif.
+- ✅ Indeks redundan `notifications_event_key_idx` (audit L6) sudah dihapus oleh migrasi `0008` (`DROP INDEX IF EXISTS`). Catatan "masih terbuka" di audit 3 Nov dan 24 Nov (O7) sudah tidak berlaku.
 - ✅ `0010` (scope `CAREGIVER_INVITE`) dan `0011` (kolom `code_hash`, `expires_at` di `invitations`) diterapkan ke database bersama pada 24 Nov 2026.
 - Migrasi berikutnya bernomor `0012`.
 
@@ -178,17 +177,43 @@
 
 ## 7. To-Do
 
-### P0: sebelum demo atau pengumpulan berikutnya
+Disusun ulang 3 Des 2026 menurut apa yang bisa dikerjakan lebih dulu. Kelompok A hanya butuh repo ini. Kelompok B butuh alat lokal. Kelompok C butuh akun, akses, atau keputusan tim.
 
-- [ ] Push branch `feat/roles-invitations` dan buat PR (semua pekerjaan 24 Nov ada di sana).
-- [ ] Jalankan test backend dengan database uji (`uv run pytest`, `TEST_DATABASE_URL` ke Postgres lokal): 117 test terkumpul, belum pernah dijalankan di mesin ini.
-- [ ] Laporan Grand Bonus: isi `[ISI LINK YOUTUBE DI SINI]` di `docs/notes/AUTH_GRAND_BONUS_REPORT.md` dan `AUTH_REPORT_FINAL.md` (lokal), lalu kumpulkan.
-- [ ] Tempel DBML di `docs/ROLES_FEATURE_PLAN.md` ("Perubahan ERD") ke dbdiagram.io (butuh akun pemilik diagram).
-- [ ] Kabari tim: database bersama sudah sampai `0012` + Prisma `20261124000000`, API list memuat endpoint baru, undangan email dihapus.
-- [ ] Aplikasi tetap bisa dipakai saat pillbox mati (beranda dan menu lain tetap terbuka).
-- [ ] Peringatan "Hydration failed" di web: ikon Ionicons dirender berbeda di server dan browser (font dimuat hanya di browser, `src/app/_layout.tsx`).
+### A. Bisa dikerjakan sekarang (urutan disarankan)
 
-### P1: kelengkapan fitur
+1. - [x] **Gabungkan PR #4 lalu PR #5** (3 Des 2026, merge commit `df607e5` dan `039f752`). Sebelum merge, gabungan keduanya diuji lokal: `tsc --noEmit` lulus, lint hanya 2 error lama, route `members` dan tap push di `_layout.tsx` utuh, "Ingat saya" tetap diteruskan ke login dan callback Google, onboarding dan login baru tampil di web tanpa error console. `main` sama persis dengan tree yang diuji. Belum dicoba: layar yang butuh login, test backend.
+2. - [x] **Koleksi Postman (B7)** (3 Des): 81 request, cocok 65/65 dengan `app.openapi()` Backend ditambah 14 operasi auth. Ditambah: stop alarm, 6 request peran dan undangan berkode, mute/unmute, factory reset, `remember` di login dan Google. Undangan email dan variabel `invitee_email` dihapus. Panduan di `docs/postman/README.md` diperbarui.
+3. - [x] **Hapus `explore.tsx`** (3 Des) beserta rantai template Expo yang hanya dipakai olehnya (`external-link`, `themed-text`, `themed-view`, `web-badge`, `ui/collapsible`, `constants/theme.ts`, `use-theme`, `use-color-scheme*`) dan route-nya di `_layout.tsx`.
+4. - [x] **Peringatan "Hydration failed" di web:** sudah tertutup oleh PR #5 (`useHydrated` di `Icon`, `src/components/pillbox/ui.tsx`). Dicek di browser pada lebar desktop dan HP: tanpa peringatan.
+5. - [x] **Aplikasi tetap bisa dipakai saat pillbox atau server mati** (3 Des). Pillbox yang offline memang tidak mengunci apa pun; yang mengunci adalah server tak terjangkau saat aplikasi dibuka. Sekarang daftar pillbox terakhir disimpan per akun (`lib/devices.ts`) dan dipakai saat server tak terjangkau (`stale` di `devices-context`); galat status dan jadwal dipisah sehingga satu kegagalan tidak menutup tab lain; dasbor memuat ulang sendiri setelah server kembali; layar galat punya tombol keluar akun.
+6. - [x] **Header keamanan di `Mobile/vercel.json`** (3 Des): HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (hanya kamera), CSP `frame-ancestors`/`base-uri`/`object-src`/`form-action`. `script-src` dan `connect-src` menunggu URL Backend ter-hosting (alasannya di `Mobile/README.md`). Belum dicoba di deployment Vercel.
+7. - [x] **CI GitHub Actions (O3)** (3 Des): `.github/workflows/ci.yml`, tiga job: Backend (`uv run pytest` dengan service `postgres:16`), SmartDevice (`pytest` offscreen), Mobile (`prisma generate`, `tsc`, lint). Error lint terakhir (`src/server/env.ts`, akses `process.env` dinamis) diperbaiki agar job Mobile bisa lulus. **Belum pernah berjalan di GitHub**; hasil pertama terlihat setelah push.
+8. - [x] **Pengerasan kecil Backend dan server auth** (3 Des): `JWT_ACCESS_SECRET` minimal 32 karakter (S6); `/docs`, `/redoc`, `/openapi.json` mati bila `ENVIRONMENT=production`, bisa diubah dengan `API_DOCS_ENABLED` (S7); `PROVISIONING_TOKEN` minimal 43 karakter, token yang lebih pendek mematikan provisioning tanpa menghentikan server (S5); minimum secret perangkat 43 dan nilai lebih rendah dinaikkan (S10); IP klien hanya dari header tepercaya `CLIENT_IP_HEADER`, default `x-vercel-forwarded-for` di Vercel (S4). Test baru: `Backend/tests/test_secret_settings.py`. **Perhatian tim:** `.env` lama dengan `PROVISIONING_TOKEN` pendek perlu token baru (`secrets.token_urlsafe(32)`) agar emulator bisa mendaftar.
+9. - [x] **SmartDevice `applied_at`** (3 Des): config-ack mengirim waktu RTC dengan offset zona waktu perangkat (`aware_device_time` di `core/sync.py`); `DEVICE_CONTRACT.md` §6 baris 3 diperbarui. `occurred_at` dan `rtc_time` masih naif.
+10. - [x] **WhatsApp belum ada** (3 Des): onboarding tidak lagi menjanjikan WhatsApp (langkah ketiga sekarang "Notifikasi ke caregiver"). Isian nomor di Buat Akun **tetap ada** karena `phone_number` wajib di kontrak register (API list); labelnya kini "Nomor HP". `whatsapp_number` di preferensi notifikasi tidak punya isian di aplikasi.
+11. - [x] **Rapikan dokumen** (3 Des): status `docs/ROLES_FEATURE_PLAN.md`, catatan pembaruan di audit 24 Nov (§10), catatan lint di `Mobile/CLAUDE.md`, variabel baru di `.env.example` kedua server, `Backend/README.md`, dan `docs/DEPLOY_BACKEND.md`.
+
+### B. Butuh alat lokal
+
+1. - [ ] **Test backend** (`uv run pytest`, `TEST_DATABASE_URL` ke Postgres lokal yang boleh dikosongkan): belum pernah dijalankan di mesin lokal. Job Backend di CI (A.7) menjalankannya setelah branch di-push; bila lulus di sana, item ini selesai.
+2. - [ ] **Bangun image Docker backend sekali** (`docker build -t pillcare-backend Backend`) sebelum deploy pertama. Komputer ini tidak punya Docker.
+3. - [ ] **Coba push di HP sungguhan** dengan development build EAS (bukan Expo Go). Tap push harus membuka tab Notifikasi pillbox yang bersangkutan.
+
+### C. Butuh akun, akses, atau keputusan tim
+
+1. - [ ] **Deploy backend** (Render/Railway, `docs/DEPLOY_BACKEND.md`), lalu isi `EXPO_PUBLIC_PILLBOX_API_URL` di Vercel. Menyelesaikan B4 (web memakai data tiruan) dan M2 (APK tidak bisa ke HTTP).
+2. - [ ] **ERD:** tempel DBML di `docs/ROLES_FEATURE_PLAN.md` ("Perubahan ERD") ke dbdiagram.io (akun pemilik diagram).
+3. - [ ] **API list (spreadsheet):** tambahkan `device_id` di `GET`/`DELETE /notifications`, pagination `GET /devices` dan daftar caregiver, `DELETE /devices/{id}/alarm`. Perbaiki baris Google login (`google_id_token` → `supabase_access_token`) dan respons register (memuat token).
+4. - [ ] **Laporan Grand Bonus:** isi `[ISI LINK YOUTUBE DI SINI]` di `docs/notes/AUTH_GRAND_BONUS_REPORT.md` dan `AUTH_REPORT_FINAL.md` (lokal), lalu kumpulkan.
+5. - [ ] **Kabari tim:** database bersama sudah di `0012` + Prisma `20261124000000`, API list memuat endpoint baru, undangan email dihapus, PR #4 dan #5 sudah di-merge ke `main` (tarik `main` sebelum mulai kerja baru).
+6. - [ ] **Hapus branch lama di GitHub** setelah tim setuju: `feat/roles-invitations` dan `feat/mobile-ui-onboarding-auth` (sudah di-merge), `hezki` (isinya identik dengan `feat/roles-invitations`), `backend/connect-pillbox`, `feat/*` yang sudah ter-merge, `fix/*`, `frontend/connect-pillbox`.
+7. - [ ] **Verifikasi email saat registrasi (S3):** butuh perubahan kontrak di API list lebih dulu.
+8. - [ ] **Privasi UU PDP (P1, O5):** pemberitahuan dan persetujuan, kebijakan retensi notifikasi dan telemetri, hapus permanen setelah masa tenggang. Butuh keputusan tim.
+9. - [ ] **WhatsApp:** pilih penyedia dan putuskan apakah masuk lingkup.
+10. - [ ] **`iosUrlScheme`** di `Mobile/app.json` (masih `REPLACE_WITH_REVERSED_IOS_CLIENT_ID`) bila build iOS dibutuhkan. Butuh client ID iOS di Google Cloud.
+11. - [ ] **Skala lebih dari satu proses (B5):** hanya bila targetnya melewati demo.
+
+### Selesai 24 Nov (PR #4)
 
 - [x] Push notification lewat Expo Push API (B3).
 - [x] Halaman jadwal untuk profil lansia (`Mobile/src/app/elderly/[id]/schedule.tsx`).
@@ -196,20 +221,9 @@
 - [x] Header CORS pada respons error umum (B2).
 - [x] Endpoint undangan email lama dihapus (`POST /elderly/{id}/caregivers`).
 - [x] Konfigurasi hosting Backend (Render/Railway).
-- [ ] Deploy Backend dan isi `EXPO_PUBLIC_PILLBOX_API_URL` di Vercel (`docs/DEPLOY_BACKEND.md`).
-- [ ] Coba push di HP sungguhan (development build, bukan Expo Go).
-- [ ] WhatsApp: hanya kolom di database, belum ada pengiriman.
-- [ ] Isi `iosUrlScheme` di `app.json` bila build iOS dibutuhkan.
-
-### P2: dokumentasi dan kerapian
-
+- [x] Push branch `feat/roles-invitations` dan buka PR #4.
 - [x] API list diperbarui untuk pekerjaan 24 Nov: Roles (sheet *Profil_Lansia*, *Realtime*), `PUT`/`DELETE /devices/{id}/membership`, `is_muted`, `?purge_my_notifications`, `POST /admin/devices/{code}/reset` (*PerangkatPillbox*), `remember` dan cookie di login/Google/refresh/logout (*Auth&Account*); baris undangan email ditandai DIHAPUS.
-- [ ] API list masih belum memuat: `device_id` di `GET`/`DELETE /notifications`, pagination `GET /devices` dan daftar caregiver, `DELETE /devices/{id}/alarm`. Baris Google login masih menyebut `google_id_token`, padahal kode memakai `supabase_access_token`; respons register di sheet juga tidak memuat token.
-- [ ] Tambahkan `DELETE /devices/{id}/alarm`, 6 request Roles, 2 mute dan 1 reset ke koleksi Postman (B7).
-- [ ] Hapus `explore.tsx` (B6) bila tim setuju.
-- [ ] Putuskan penghapusan indeks redundan `notifications_event_key_idx` (audit L6, butuh persetujuan).
-- [ ] Hapus branch lama yang sudah ter-merge di GitHub (`backend/connect-pillbox`, `feat/*`, `fix/*`, `frontend/connect-pillbox`) dan branch `hezki` (B1 sudah masuk lewat cherry-pick).
-- [ ] `applied_at` config-ack memakai waktu ber-zona (SmartDevice, sisa D7).
+- [x] Indeks redundan `notifications_event_key_idx` (L6): sudah dihapus di migrasi `0008`.
 
 ### Selesai sejak laporan 17 Okt
 
@@ -233,9 +247,14 @@
 | Bug B1 | Menjalankan `ScheduleUpdateIn(...).model_dump(exclude_unset=True)` dengan venv backend | Jam keluar sebagai `str`: bug masih ada |
 | Bug emulator lama | Membaca `schema.sql`, `db/database.py`, `core/sync.py` | Tertutup |
 | Test emulator | `QT_QPA_PLATFORM=offscreen pytest` dengan `Backend/.venv` | **104 lulus, 3 gagal** di `test_sync.py`; 2 modul (`test_alarm_commands.py`, `test_main_window.py`) tidak terkumpul. Semua kegagalan karena paket `segno` tidak terpasang di venv itu, bukan karena kode. Jalankan ulang dengan venv SmartDevice sendiri (`pip install -r requirements.txt`) |
-| Endpoint vs Postman | Mencocokkan dekorator route backend dengan koleksi | 56 dari 57 operasi backend dan 14 dari 14 operasi auth ada di koleksi |
+| Endpoint vs Postman | Mencocokkan `app.openapi()` dengan koleksi (3 Des) | 65 dari 65 operasi backend dan 14 dari 14 operasi auth ada di koleksi, tanpa request yatim |
 | Jumlah tabel | Migrasi SQL dan model Prisma | 13 + 6 = 19 |
 | Test backend | Tidak dijalankan | — |
+| Branch lain (3 Des) | `git fetch --all --prune`, `git rev-list` dan `git diff` tiap branch terhadap `b03ca47` | Hanya `feat/mobile-ui-onboarding-auth` (PR #5) yang berisi pekerjaan baru; `hezki` identik dengan `b03ca47` |
+| Gabungan PR #4 + PR #5 (3 Des) | `git merge-tree --write-tree` | Tanpa konflik; typecheck dan lint hasil gabungan belum dijalankan |
+| Indeks L6 (3 Des) | Membaca `Backend/migrations/0008_device_events_log_index.sql` | Sudah di-drop |
+| Bagian A.2–A.11 (3 Des) | `tsc --noEmit` dan `expo lint src lib components context` di `Mobile/`; `pytest` offscreen dengan `SmartDevice/.venv`; `compileall` dan `tests/test_secret_settings.py` tanpa database (`--noconftest`) dengan `Backend/.venv`; `app.openapi()`; `/docs` di `ENVIRONMENT=production` dan `development`; onboarding dan Buat Akun di browser | Typecheck lulus, lint **0 error**; emulator **120 lulus**; 9 test pengaturan secret lulus (1 test API butuh Postgres, belum dijalankan); 65 operasi; docs 404 di production, 200 di development; teks baru tampil tanpa error konsol |
+| CI GitHub Actions | Belum berjalan | Hasil pertama setelah branch di-push |
 | Aplikasi, Vercel, EAS | Tidak dijalankan | — |
 
 ---
@@ -248,12 +267,12 @@
 | `CLAUDE.md`, `*/CLAUDE.md`, `docs/ai/*` | Aturan kerja, domain, arsitektur, kepemilikan tabel | Terkini (keputusan hosting auth dan hapus akun OWNER diperbarui 24 Nov) |
 | `docs/DEVICE_CONTRACT.md` | Kontrak pesan perangkat dan backend | Terkini (4 Nov) |
 | `docs/WEBSOCKET_DEEP_DIVE.md` | Penjelasan WebSocket langkah demi langkah dengan nomor baris | Terkini; nomor baris berlaku untuk `main` per 24 Nov |
-| `docs/ROLES_FEATURE_PLAN.md` | Rancangan fitur Roles: anggota keluarga, ubah akses, undangan berkode, UI layar Anggota | Diimplementasi 24 Nov (belum di-commit, test belum dijalankan) |
+| `docs/ROLES_FEATURE_PLAN.md` | Rancangan fitur Roles: anggota keluarga, ubah akses, undangan berkode, UI layar Anggota | Diimplementasi 24 Nov, di-commit di PR #4; test backend belum dijalankan |
 | `docs/audits/system-audit-2026-11-24.md` | Audit sistem menyeluruh (keamanan, role, IoT, mobile, privasi, operasional) dengan prioritas perbaikan | Terkini (24 Nov) |
 | `docs/audits/backend-iot-audit-2026-11-03.md` | Audit reliabilitas dan status perbaikannya (§9) | Rekaman per 3–4 Nov |
 | `docs/postman/README.md` | Cara memakai koleksi Postman | Terkini (angka diperbarui 24 Nov) |
 | `Backend/README.md`, `SmartDevice/README.md`, `Mobile/README.md` | Cara menjalankan tiap bagian | Terkini (`Mobile/README.md` dirapikan 24 Nov) |
-| `Mobile/BACKEND_HANDOFF.md` | Permintaan backend dari tim mobile | Terkini: item 1–4 selesai, 5–9 terbuka |
+| `Mobile/BACKEND_HANDOFF.md` | Permintaan backend dari tim mobile | Terkini: item 1–9 selesai (5–9 di PR #4) |
 | `docs/PERFORMANCE_FINDINGS_EMULATOR.md` | Audit delay emulator 17 Okt | Historis; status D1–D7 ditambahkan di atas |
 | `docs/HANDOVER_SYSTEM_ARCHITECTURE.md` | Serah-terima awal (30 Sep) | Historis; dipertahankan karena dirujuk migrasi `0001` |
 | `docs/SMART_DEVICE_SPEC_AND_FEATURES.md` | Spesifikasi awal emulator (30 Sep) | Historis |

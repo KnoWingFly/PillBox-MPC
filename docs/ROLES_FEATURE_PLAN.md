@@ -1,6 +1,6 @@
 # Rencana Fitur Roles: Anggota Keluarga dan Hak Akses
 
-**Status:** **diimplementasi** (R1 dan R2, 24 Nov 2026), keputusan D1–D6 disetujui. Belum di-commit, test backend belum dijalankan, dan API list belum diperbarui. Rincian di [Status implementasi](#status-implementasi) di bagian akhir.
+**Status:** **diimplementasi dan di-merge ke `main`** (R1 dan R2; PR #4, merge `df607e5`, 3 Des 2026), keputusan D1–D6 disetujui. API list sudah diperbarui 24 Nov 2026; ERD belum (DBML di bagian akhir). Test backend dijalankan oleh CI (`.github/workflows/ci.yml`), belum pernah lulus di mesin lokal. Rincian di [Status implementasi](#status-implementasi) di bagian akhir.
 **Dasar:** kode `main` per 24 Nov 2026, API list sheet *Profil_Lansia*, `docs/ai/domain.md`, dan temuan audit `docs/audits/system-audit-2026-11-24.md` (A1, A2, S1, S2).
 
 ## Isi
@@ -455,7 +455,7 @@ Dua permintaan lain dicatat di sini dan akan dirancang **setelah** rencana ini d
 
 ## Status implementasi
 
-**Tanggal:** 24 Nov 2026. Semua perubahan ada di working tree `main`, **belum di-commit**.
+**Tanggal:** 24 Nov 2026. Di-commit di branch `feat/roles-invitations` dan di-merge ke `main` lewat PR #4 (`df607e5`, 3 Des 2026).
 
 ### Yang dikerjakan
 

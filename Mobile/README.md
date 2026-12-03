@@ -112,6 +112,14 @@ in an `EXPO_PUBLIC_*` variable. Copy the variable names and connection-string fo
 `.env.example`, but enter real values directly in Vercel rather than committing them. Redeploy after
 changing client build variables.
 
+**Security headers.** `vercel.json` sends HSTS, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy`, a `Permissions-Policy` that allows only the camera (QR
+pairing), and a Content-Security-Policy limited to `frame-ancestors`, `base-uri`, `object-src` and
+`form-action`. There is no `script-src`/`connect-src` yet: React Native Web injects inline styles,
+the app talks to Supabase, the Backend and its WebSocket on other origins, and the Backend URL is
+not fixed until it is hosted. Add those directives once the Backend URL is known, and test the
+deployed site (sign-in, Google redirect, dashboard, QR scan) before keeping them.
+
 ### Native builds with EAS
 
 `eas.json` defines three profiles: `development` (development client, internal), `preview` (internal,
