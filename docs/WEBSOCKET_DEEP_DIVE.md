@@ -5,7 +5,7 @@ Dokumen ini menjelaskan, langkah demi langkah, bagaimana backend dan pillbox ter
 ## Cara membaca dokumen
 
 - Setiap bagian berisi **penjelasan**, **analogi** (kotak kutipan), dan **kode** lengkap dengan lokasi file dan nomor baris.
-- **Nomor baris diambil dari commit `f40b196` dan masih berlaku sampai `main` per 24 Nov 2026 (`f5a85cd`)**: sejak `f40b196` tidak ada perubahan di `Backend/` maupun `SmartDevice/`. Nomor baris bergeser jika file-file itu berubah lagi. Branch lama `backend/connect-pillbox` (`d98ca74`) tidak memuat kode ini.
+- **Nomor baris dicek ulang terhadap kode pada 3 Des 2026** (`main` setelah PR #4 dan #5, ditambah PR #6). Nomor baris bergeser jika file-file itu berubah lagi. Branch lama `backend/connect-pillbox` (`d98ca74`) tidak memuat kode ini.
 - Isi dokumen disusun dari pembacaan kode. **Koneksinya tidak dijalankan saat dokumen ditulis.** Satu hal yang tidak diverifikasi tertulis di bagian 2.
 
 ## Daftar isi
@@ -153,7 +153,7 @@ Backend mendaftarkan fungsi untuk path itu. `Backend/app/api/routes/ws.py`:
 83       await websocket.accept()
 ```
 
-`ws.router` dipasang di `Backend/app/main.py:100` (`app.include_router(ws.router)`).
+`ws.router` dipasang di `Backend/app/main.py:114` (`app.include_router(ws.router)`).
 
 Urutan kejadiannya:
 
@@ -203,7 +203,7 @@ Dua cara membawa key:
 | Cara | Kapan |
 |---|---|
 | Header `X-Device-Key` di request upgrade (baris 55) | Cara yang dipakai emulator |
-| Pesan pertama `{"type":"auth","device_key":"..."}` (baris 56–65), harus tiba dalam `ws_auth_timeout_seconds` (bawaan 10 detik, `config.py:105`) | Untuk klien yang tidak bisa memasang header |
+| Pesan pertama `{"type":"auth","device_key":"..."}` (baris 56–65), harus tiba dalam `ws_auth_timeout_seconds` (bawaan 10 detik, `config.py:118`) | Untuk klien yang tidak bisa memasang header |
 
 Lalu pencocokan ke database. `Backend/app/services/device_protocol.py`:
 
@@ -399,15 +399,15 @@ Ada dua pemicu dari sisi REST (caregiver memakai aplikasi):
 
 ```python
 # Backend/app/services/device_management.py
-119  async def bump_config(session, device) -> int:
-120      device.config_version = device.config_version + 1
+130  async def bump_config(session, device) -> int:
+131      device.config_version = device.config_version + 1
 ...
-125  async def notify_config_changed(device_id: UUID, config_version: int) -> bool:
-126      """Best effort: tells a WebSocket-connected device to pull GET /config now.
-127      REST-only devices learn it from the next heartbeat (config_update_available)."""
-128      return await connection_manager.notify(
-129          device_id, DeviceCommand.SCHEDULE_UPDATED, {"config_version": config_version}
-130      )
+136  async def notify_config_changed(device_id: UUID, config_version: int) -> bool:
+137      """Best effort: tells a WebSocket-connected device to pull GET /config now.
+138      REST-only devices learn it from the next heartbeat (config_update_available)."""
+139      return await connection_manager.notify(
+140          device_id, DeviceCommand.SCHEDULE_UPDATED, {"config_version": config_version}
+141      )
 ```
 
 Fungsi ini dipanggil dari `schedules.py` (baris 255, 367, 460) setiap kali jadwal dibuat, diubah, atau dihapus.
@@ -416,15 +416,15 @@ Fungsi ini dipanggil dari `schedules.py` (baris 255, 367, 460) setiap kali jadwa
 
 ```python
 # Backend/app/services/device_management.py
-171  async def send_command_or_raise(device, command, payload, settings) -> CommandAck:
-174      try:
-175          ack = await connection_manager.send_command(
-176              device.id, command, payload, timeout=settings.command_ack_timeout_seconds
-177          )
-178      except CommandError as exc:
-179          raise command_error_to_app_error(exc, device) from exc
-180      if not ack.ok:
-181          raise AppError(502, "DEVICE_REJECTED_COMMAND", "Device rejected the command", details={"error": ack.error})
+182  async def send_command_or_raise(device, command, payload, settings) -> CommandAck:
+185      try:
+186          ack = await connection_manager.send_command(
+187              device.id, command, payload, timeout=settings.command_ack_timeout_seconds
+188          )
+189      except CommandError as exc:
+190          raise command_error_to_app_error(exc, device) from exc
+191      if not ack.ok:
+192          raise AppError(502, "DEVICE_REJECTED_COMMAND", "Device rejected the command", details={"error": ack.error})
 ```
 
 Ada dua gaya pengiriman di `ConnectionManager`:
@@ -499,7 +499,7 @@ Idenya: sebelum mengirim, backend membuat sebuah **`Future`** (janji yang belum 
 180          self.unregister(conn)
 ```
 
-`send_lock` mencegah dua tulisan bertabrakan di satu soket. `wait_for` (bawaan 5 detik, `config.py:114`) memastikan satu pillbox yang koneksinya macet tidak membuat request caregiver ikut tergantung. Jika macet, soket dicabut dari daftar dan ditutup di latar belakang.
+`send_lock` mencegah dua tulisan bertabrakan di satu soket. `wait_for` (bawaan 5 detik, `config.py:127`) memastikan satu pillbox yang koneksinya macet tidak membuat request caregiver ikut tergantung. Jika macet, soket dicabut dari daftar dan ditutup di latar belakang.
 
 **Jika pillbox tidak tersambung**, `send_command()` melempar `DeviceNotConnectedError`, yang diterjemahkan menjadi:
 
@@ -550,7 +550,7 @@ Karena itu perintah jadwal tetap berhasil walau WebSocket mati: `notify()` hanya
         )
 ```
 
-`command_received` adalah sinyal Qt. Pesan `command` diteruskan ke jendela utama, yang menyambungkannya di `main_window.py:262`:
+`command_received` adalah sinyal Qt. Pesan `command` diteruskan ke jendela utama, yang menyambungkannya di `main_window.py:287`:
 
 ```python
 261  self._socket = DeviceSocket(self)

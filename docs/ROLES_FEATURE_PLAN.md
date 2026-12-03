@@ -478,7 +478,7 @@ Dua permintaan lain dicatat di sini dan akan dirancang **setelah** rencana ini d
 
 | Rencana | Yang dibuat | Alasan |
 |---|---|---|
-| Hapus undangan email (`feat(api)!`) setelah aplikasi beralih | Endpoint **dipertahankan**, ditandai `deprecated` di OpenAPI, dan ikut aturan baru (batas peran, batas percobaan, batas anggota) | Menghapus endpoint adalah perubahan kontrak yang merusak (*breaking*) dan butuh pembaruan API list lebih dulu |
+| Hapus undangan email (`feat(api)!`) setelah aplikasi beralih | Awalnya **dipertahankan** dan ditandai `deprecated`. Kemudian **dihapus** di PR yang sama (`fd60213`, `feat(backend)!: ... drop email invite`) setelah baris API list-nya ditandai DIHAPUS | Menghapus endpoint adalah perubahan kontrak yang merusak (*breaking*), jadi API list diperbarui lebih dulu |
 | Lembar (*bottom sheet*) untuk aksi | `Dialog` yang sudah ada | Aplikasi belum punya komponen lembar; `Dialog` sudah berjalan sama di Android, iOS, dan web |
 | Isian kode 8 kotak | Satu isian yang otomatis memformat `XXXX-XXXX` | Lebih mudah ditempel dari WhatsApp |
 | — | Tambahan `invited_by_user_id` di daftar undangan | Pengelola perlu tahu undangan mana yang boleh ia batalkan (miliknya sendiri) |
@@ -490,8 +490,8 @@ Dua permintaan lain dicatat di sini dan akan dirancang **setelah** rencana ini d
 |---|---|
 | TypeScript (`tsc --noEmit`, seluruh Mobile) | Lulus |
 | ESLint pada semua file Mobile yang diubah | Lulus |
-| Backend: import app, kompilasi, OpenAPI | 63 operasi (57 lama + 6 baru), 12 test terkumpul |
-| **Test backend (`pytest`)** | **Belum dijalankan**: tidak ada PostgreSQL uji di komputer ini |
+| Backend: import app, kompilasi, OpenAPI | 63 operasi (57 lama + 6 baru), 12 test terkumpul. Setelah mute, factory reset, dan penghapusan undangan email: 65 operasi |
+| **Test backend (`pytest`)** | Tidak dijalankan lokal (tidak ada PostgreSQL uji). Sejak 3 Des seluruh suite lulus di CI (`.github/workflows/ci.yml`, Postgres 16) |
 | Migrasi `0010`–`0011` | Diterapkan ke database bersama Supabase pada 24 Nov 2026 (15.13 WIB) dan diperiksa: kolom, indeks, dan CHECK scope sesuai |
 | Uji alur end-to-end lewat API (24 Nov, Backend dan server auth lokal, database bersama) | **44/44 cek lulus**, lalu **54/54** setelah perbaikan review (12 cek tambahan: kode mati saat pengundang diturunkan, dikeluarkan, atau setelah alih kepemilikan; profil tanpa pillbox muncul di `GET /elderly`): undangan berkode (buat, pratinjau, terima, sekali pakai, kode salah dan dibatalkan dijawab sama `404 INVITATION_INVALID`, kode tidak pernah dikembalikan di daftar), Pengelola hanya memberi Pemantau (juga lewat undangan email lama), batal undangan (Pengelola hanya miliknya), Pemantau tidak bisa mengundang atau mengubah akses, ubah akses + push `{"type":"roles"}` diterima lewat `/ws/app`, peran OWNER tidak bisa diubah, keluar sendiri, alih kepemilikan, batas tebakan kode `429`. Akun dan profil uji dihapus setelahnya |
 | Belum diuji end-to-end | Batas 10 anggota, batas 20 undangan per jam, kode kedaluwarsa (ketiganya hanya di test `pytest` yang belum dijalankan), dan tampilan aplikasi |
@@ -507,7 +507,7 @@ Dua permintaan lain dicatat di sini dan akan dirancang **setelah** rencana ini d
 | Kode yang ditempel bersama teks terpotong | Kode `XXXX-XXXX` diambil dari teks yang ditempel; batas panjang isian dihapus |
 | Batas anggota bisa terlewati bersamaan | `ensure_member_room` mengunci baris lansia sebelum menghitung |
 | Teks mode contoh ditulis dua kali | `requireBackend()` bersama di `lib/elderly.ts`, memakai `Strings.apiErrors` |
-| Endpoint dan kode error baru belum di API list dan ERD | **API list diperbarui 24 Nov 2026**: sheet *Profil_Lansia* (baris baru `PUT /caregivers/{id}` dan 5 baris undangan; undangan email ditandai deprecated dengan error baru), *PerangkatPillbox* (`join`: `409 MEMBER_LIMIT_REACHED`), *Realtime* (pesan `roles`). **ERD belum**: dbdiagram.io tidak bisa diubah dari sini, tempel DBML di bawah secara manual |
+| Endpoint dan kode error baru belum di API list dan ERD | **API list diperbarui 24 Nov 2026**: sheet *Profil_Lansia* (baris baru `PUT /caregivers/{id}` dan 5 baris undangan; undangan email mula-mula ditandai deprecated, lalu DIHAPUS), *PerangkatPillbox* (`join`: `409 MEMBER_LIMIT_REACHED`), *Realtime* (pesan `roles`). **ERD belum**: dbdiagram.io tidak bisa diubah dari sini, tempel DBML di bawah secara manual |
 
 ### Perubahan ERD (tempel ke dbdiagram.io)
 
@@ -576,6 +576,6 @@ Bila `attempt_counters` ada di ERD, nilai `scope` kini: `DEVICE_PIN | DEVICE_PIN
 | Membatalkan undangan | `DELETE /elderly/{elderly_id}/invitations/{invitation_id}` | OWNER, atau ADMIN pembuatnya | — | `204` | `403 FORBIDDEN`, `404 INVITATION_NOT_FOUND` |
 | Pratinjau kode undangan | `POST /invitations/preview` | Caregiver | `{ "code" }` | `{ elderly_name, invited_by_name, role, relationship_label, expires_at }` | `404 INVITATION_INVALID`, `409 ALREADY_CAREGIVER`, `429 TOO_MANY_ATTEMPTS` |
 | Menerima kode undangan | `POST /invitations/accept` | Caregiver | `{ "code" }` | `{ elderly_id, my_role }` | Sama dengan pratinjau, plus `409 MEMBER_LIMIT_REACHED` |
-| *(perubahan)* Undang lewat email | `POST /elderly/{elderly_id}/caregivers` | OWNER / ADMIN (ADMIN hanya `PEMANTAU`) | tetap | tetap | tambahan `409 MEMBER_LIMIT_REACHED`, `429 TOO_MANY_ATTEMPTS`; ditandai *deprecated* |
+| *(dihapus)* Undang lewat email | `POST /elderly/{elderly_id}/caregivers` | — | — | — | Dihapus di PR #4 (`fd60213`); baris API list ditandai DIHAPUS |
 | *(perubahan)* Gabung lewat PIN | `POST /devices/{device_id}/join` | Caregiver | tetap | tetap | tambahan `409 MEMBER_LIMIT_REACHED` |
 | *(Realtime)* Peran berubah | WS `/ws/app` server → app | — | — | `{ "type": "roles" }` | — |
