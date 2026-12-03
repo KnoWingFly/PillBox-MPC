@@ -8,13 +8,13 @@ Before touching an Expo or React Native API, read the version in `package.json` 
 
 ## Two runtimes in one folder
 1. **App (React Native)**: screens, components, hooks. No secrets, no Prisma, no direct Supabase table access (RLS is on with no policies).
-2. **Auth server (Expo Router API routes, `app.json` web output `server`)**: implements API list section A at `<EXPO_PUBLIC_API_URL or the dev server>/api`: `/auth/*`, `/setting`, `/setting/push-tokens`. Route files are `src/app/api/**/*+api.ts`; their logic lives in `src/server/` (Prisma client, tokens, passwords, OTP, email, errors). Server-only env: `DATABASE_URL`, `DIRECT_URL`, `JWT_ACCESS_SECRET` (must equal the Backend's), `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `OTP_PEPPER`. Never prefix these with `EXPO_PUBLIC_`.
+2. **Auth server (Expo Router API routes, `app.json` web output `server`)**: implements API list section A at `<EXPO_PUBLIC_API_URL or the dev server>/api`: `/auth/*`, `/setting`, `/setting/push-tokens`. Route files are `src/app/api/**/*+api.ts`; their logic lives in `src/server/` (Prisma client, tokens, passwords, OTP, email, errors). Server-only env: `DATABASE_URL`, `DIRECT_URL`, `JWT_ACCESS_SECRET` (must equal the Backend's), `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `OTP_PEPPER`, `CLIENT_IP_HEADER` (trusted client-IP header for per-IP limits). Never prefix these with `EXPO_PUBLIC_`.
 
 Everything else (sections B-G) is served by `Backend/` at `EXPO_PUBLIC_PILLBOX_API_URL` + `/api/v1`. When that variable is unset the dashboard runs on in-memory mock data (`lib/api.ts`). See `docs/ai/architecture.md` for data ownership.
 
 ## Commands (package.json scripts)
 - `pnpm install`, `pnpm start` (`expo start`)
-- Lint: `pnpm exec expo lint src lib components context`. Plain `pnpm lint` fails ("No files matching the pattern .../Mobile/app") because routes live in `src/app/`. As of 23 Oct 2026 lint reports 2 existing errors (`src/hooks/use-color-scheme.web.ts` setState in effect, `src/server/env.ts` dynamic `process.env` access); judge your change by any new errors only.
+- Lint: `pnpm exec expo lint src lib components context`. Plain `pnpm lint` fails ("No files matching the pattern .../Mobile/app") because routes live in `src/app/`. As of 3 Dec 2026 lint reports no errors, and CI (`.github/workflows/ci.yml`) runs it with the typecheck; keep it clean.
 - Typecheck: `pnpm exec tsc --noEmit`
 - Prisma: `pnpm exec prisma generate`, `pnpm exec prisma validate`, and on the shared database only `pnpm exec prisma migrate deploy`. Never `prisma migrate dev`, `migrate reset` or `db push` against the shared database: Prisma sees the Backend tables as drift and offers to reset it (see `docs/ai/architecture.md`, conflict 1).
 - Auth smoke script: `scripts/auth-smoke.ts` (run with `pnpm exec tsx`).
@@ -22,13 +22,13 @@ Everything else (sections B-G) is served by `Backend/` at `EXPO_PUBLIC_PILLBOX_A
 
 ## Layout (match it; do not mass-move)
 ```
-src/app/                  Expo Router routes: _layout.tsx, index.tsx (pillbox dashboard), auth/*, explore.tsx
+src/app/                  Expo Router routes: _layout.tsx, index.tsx (pillbox dashboard), onboarding, auth/*, elderly/*
 src/app/api/              auth server routes (section A), *+api.ts
 src/server/               server-only code for the API routes (never imported by app code)
 src/components/pillbox/   dashboard tabs and feature components; ui.tsx holds the shared primitives
                           (Button, Chip, Card, ScreenHeader, StatusPill, InfoRow, EmptyState, LoadErrorBox, IconBadge, Icon)
-src/components/ui/        generic pieces (collapsible)
-src/hooks/                use-auth, use-notification-feed, use-theme, use-color-scheme
+src/components/ui/        generic pieces (app-loading, back-header, brand-header, pager, step-progress, success-sheet, ...)
+src/hooks/                use-auth, use-notification-feed, use-members, use-polling, use-toast, ...
 src/lib/api/              API client (apiFetch, token refresh, timeouts), auth + setting calls, token-store, error messages
 src/config.ts             AppConfig: every env-driven value (URLs, timeouts, poll intervals, page sizes)
 src/constants/strings.ts  UI copy (Indonesian)
