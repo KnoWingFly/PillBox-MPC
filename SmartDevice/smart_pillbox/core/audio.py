@@ -4,7 +4,8 @@ Plays config.CHIME_SOUND_PATH (smart_pillbox/assets/chime.wav by default,
 PILLCARE_CHIME_FILE overrides) through QSoundEffect, which only accepts
 uncompressed PCM WAV: 16-bit, 44.1 or 48 kHz, mono or stereo, about 1-3 s.
 Without a usable file it falls back to the system beep. QSoundEffect is
-asynchronous, so nothing here blocks the GUI.
+asynchronous, so nothing here blocks the GUI. play_effect plays the short mechanical
+effects in assets/sfx/ (tools/make_sounds.py) the same way.
 """
 
 import logging
@@ -46,6 +47,32 @@ def set_volume_level(level: str | None) -> None:
     _volume = config.CHIME_VOLUME_LEVELS.get(level or "", config.CHIME_VOLUME)
     if _effect is not None:
         _effect.setVolume(_volume)
+    for effect in _effects.values():
+        if effect is not None:
+            effect.setVolume(_volume * config.SFX_VOLUME_SCALE)
+
+
+# Mechanical sound effects (config.SFX_*), one QSoundEffect each, created on first use.
+_effects: dict[str, QSoundEffect | None] = {}
+
+
+def play_effect(name: str) -> None:
+    """Plays a short effect (pop-up motor, lid, solenoid, sachet); silent if muted or missing."""
+    if not config.SFX_ENABLED:
+        return
+    if name not in _effects:
+        path = config.sfx_path(name)
+        effect = None
+        if path.is_file() and QApplication.instance() is not None:
+            effect = QSoundEffect(QApplication.instance())
+            effect.setSource(QUrl.fromLocalFile(str(path)))
+            effect.setVolume(_volume * config.SFX_VOLUME_SCALE)
+        else:
+            logger.info("No sound effect file at %s.", path)
+        _effects[name] = effect
+    effect = _effects[name]
+    if effect is not None and effect.status() != QSoundEffect.Status.Error:
+        effect.play()
 
 
 def play_chime() -> None:

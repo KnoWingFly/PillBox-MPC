@@ -5,7 +5,7 @@ Python 3.11+, PySide6 GUI, SQLite local buffer, `requests` for HTTP, `segno` for
 ## Commands (from README.md; this folder uses pip + venv, not uv)
 - Setup once: `python -m venv .venv` then `.venv/bin/pip install -r requirements.txt`
 - Run: `.venv/bin/python main.py` (default pillbox) or `.venv/bin/python main.py --profile pb2` (another independent pillbox; profiles: default, pb2, pb3, pb4)
-- Test: `.venv/bin/pytest` (config in `pytest.ini`, `testpaths = tests`). All tests pass as of 3 Nov 2026 (the three stale ones were updated). Tests are pure Python; for anything that needs Qt use `QT_QPA_PLATFORM=offscreen`.
+- Test: `.venv/bin/pytest` (config in `pytest.ini`, `testpaths = tests`). 140 tests pass as of 3 Dec 2026, and CI (`.github/workflows/ci.yml`) runs them on every push and PR. On Windows the venv paths are `.venv/Scripts/` instead of `.venv/bin/`. Tests are pure Python; for anything that needs Qt use `QT_QPA_PLATFORM=offscreen`.
 - Backend location: `PILLCARE_BACKEND_URL` (default `http://localhost:8000`). Registration reads the provisioning token from `PILLCARE_PROVISIONING_TOKEN`, `SmartDevice/.env` or `../Backend/.env`.
 
 ## Layout (match it; do not mass-move)
@@ -15,13 +15,16 @@ smart_pillbox/
   config.py                 all constants and env overrides (layout, tolerance, RTC, chime, URLs, timeouts, profiles)
   models.py                 data classes
   core/                     no Qt widgets: scheduler.py (dose windows, single active chamber, MISSED), rtc.py (simulated clock),
-                            sync.py (REST heartbeat/config/telemetry), ws_client.py (command channel), audio.py (chime)
+                            sync.py (REST heartbeat/config/telemetry), ws_client.py (command channel), audio.py (chime and sound effects)
   db/                       database.py + schema.sql: device_state (key-value: identity, config_version, ...), compartments, events (log = outbox)
-  gui/                      PySide6: main_window.py, compartment_widget.py (reused for all 8), lcd/qr/tray widgets, styles.py, icons.py
+  gui/                      PySide6: main_window.py, device_shell.py (the plastic body), compartment_widget.py (reused for all 8),
+                            led_widget.py (reused LED), lcd/qr/tray widgets, styles.py (colours, fonts, QSS helpers), icons.py, fonts.py
   utils/                    logging_config.py (console + rotating <profile dir>/pillbox.log)
-  assets/                   chime.wav (16-bit PCM)
+  assets/                   chime.wav, sfx/ (generated), fonts/, textures/, images/; sources and licences in assets/CREDITS.md
+tools/make_sounds.py        regenerates assets/sfx/*.wav (standard library only)
 tests/                      test_scheduler.py, test_rtc.py, test_database.py, test_sync.py (outbox, config, heartbeat states),
-                            test_ws_client.py, test_main_window.py (offscreen smoke tests of the window's sync handling)
+                            test_ws_client.py, test_main_window.py (offscreen smoke tests of the window's sync handling),
+                            test_gui_render.py (every chamber/LCD/shell state renders; assets present)
 pillbox_local.db            database of the default profile (gitignored)
 profiles/<name>/            database + lock of the other profiles pb2-pb4 (gitignored)
 ```
@@ -38,6 +41,9 @@ Background I/O (sync, registration) runs on `QThreadPool` workers (`QRunnable`) 
 
 ## Rules
 - New values go in `config.py` (constants, or `os.environ.get` with a default when they must differ per machine). Colors and fonts go in `gui/styles.py`. Existing UI text is Indonesian and inline in the widgets; keep new text consistent with it.
-- Reuse widgets (one compartment widget for all 8 slots). Network and disk work never runs on the GUI thread.
+- Reuse widgets (one compartment widget for all 8 slots). The look is view-only: widgets animate and play effects by
+  comparing the state they last drew with the new one in `refresh()`; never add look-related hooks to `core/`.
+- New assets go in `assets/` with their source and licence in `assets/CREDITS.md` (open licences such as CC0/OFL/MIT, self-made, or generated for this project).
+- Network and disk work never runs on the GUI thread.
 - Logic in `core/` and `db/` must stay testable without Qt. Add pytest tests for scheduler, sync/outbox and config changes.
 - PINs and secrets are never logged.

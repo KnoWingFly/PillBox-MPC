@@ -312,6 +312,9 @@ def flush_pending_events(
     code, headers = auth
     synced = 0
     chunk_size = config.FLUSH_CHUNK_SIZE
+    # Events are stored with naive local times (SQLite compares them as strings); the offset of
+    # the device timezone is added only on the wire (DEVICE_CONTRACT §6 row 3).
+    zone = device_zone(device_timezone(db))
     while stop is None or not stop.is_set():
         pending = db.get_unsynced_events(limit=chunk_size)
         if not pending:
@@ -325,7 +328,7 @@ def flush_pending_events(
                     "event_type": row["event_type"],
                     "slot_number": row["slot_number"],
                     "schedule_id": None,  # the backend matches events by slot and time
-                    "occurred_at": row["occurred_at"],
+                    "occurred_at": aware_device_time(row["occurred_at"], zone),
                     "chime_count": row["chime_count"],
                 }
                 for row in pending
@@ -395,12 +398,14 @@ def send_heartbeat(
     code, headers = auth
 
     applied_version = applied_config_version(db)
+    # The RTC reading with the device timezone's offset (DEVICE_CONTRACT §6 row 3).
+    device_time = aware_device_time(current_time_str, device_zone(device_timezone(db)))
     payload = {
-        "sent_at": current_time_str,
+        "sent_at": device_time,
         "battery_percent": battery_percent,
         "wifi_rssi_dbm": config.SIMULATED_WIFI_RSSI_DBM,
         "rtc_backup_active": config.SIMULATED_RTC_BACKUP_ACTIVE,
-        "rtc_time": current_time_str,
+        "rtc_time": device_time,
         # The simulated RTC can run fast; the backend and the app extrapolate the device clock
         # with it between heartbeats (docs/DEVICE_CONTRACT.md, heartbeat).
         "rtc_speed": clock_speed,

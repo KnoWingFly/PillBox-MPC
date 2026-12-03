@@ -12,7 +12,7 @@ For the SmartDevice team. This comes from a read-only audit of `SmartDevice/`. N
 > | D4 | Fixed: a sync requested while another runs is queued, not skipped | `341e9bd` |
 > | D5 | Fixed: WebSocket command channel (`core/ws_client.py`) with close-code handling and jittered backoff | `341e9bd`; audit M11 |
 > | D6 | Fixed: one `requests.Session` is reused | `341e9bd` |
-> | D7 | Partly open: `config-ack` `applied_at` uses the device clock when available, but falls back to a naive `datetime.now()` (`core/sync.py`, around line 490). Not re-measured | audit L7 |
+> | D7 | Fixed (3 Dec 2026): `applied_at`, telemetry `occurred_at` and heartbeat `sent_at`/`rtc_time` are sent with the device timezone offset (`aware_device_time` in `core/sync.py`); SQLite still stores naive device time. Not re-measured | audit L7; `DEVICE_CONTRACT.md` §6 row 3 |
 >
 > The "today" descriptions below refer to the code as it was on 17 Oct.
 
@@ -175,7 +175,7 @@ def _http() -> requests.Session:
 - `smart_pillbox/db/database.py:151` stores `occurred_at.isoformat()` with no offset. `main_window.py` sends `self.clock.now().isoformat()` as `sent_at`/`rtc_time`, which comes from the simulated clock (`core/rtc.py:21-23`, `speed`).
 - `sync.py:263` sends `applied_at` from the real clock (`datetime.now()`), so the two clocks are mixed.
 
-The backend reads naive times in the device timezone (contract §6 row 3). With `speed != 1.0`, the backend's `lag_ms` for `backend_received` (event time vs server time) is meaningless. For latency tests, run at speed 1.0, or send `datetime.now().astimezone().isoformat()` for the wall-clock fields.
+(Both points describe 17 Oct; see D7 above for the fix.) The backend reads naive times in the device timezone (contract §6 row 3). With `speed != 1.0`, the backend's `lag_ms` for `backend_received` (event time vs server time) is meaningless. For latency tests, run at speed 1.0, or send `datetime.now().astimezone().isoformat()` for the wall-clock fields.
 
 ## Other observations (not latency)
 

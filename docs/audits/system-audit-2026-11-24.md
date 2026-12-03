@@ -143,7 +143,7 @@ Audit menyeluruh terhadap keamanan, otorisasi, perangkat IoT, aplikasi mobile, p
 > - **O3:** CI di `.github/workflows/ci.yml` (pytest Backend dengan Postgres, pytest emulator offscreen, `tsc` dan lint Mobile).
 > - **S8 (sebagian):** header keamanan di `Mobile/vercel.json` (HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP terbatas). Refresh token di cookie `HttpOnly` sudah ada sejak PR #5.
 > - **S4:** IP klien hanya dari header tepercaya (`CLIENT_IP_HEADER`, default `x-vercel-forwarded-for` di Vercel). `X-Forwarded-For` mentah tidak dipercaya lagi.
-> - **S5 (sebagian):** `PROVISIONING_TOKEN` minimal 43 karakter; token yang lebih pendek mematikan provisioning. Batas percobaan dan catatan audit provisioning belum ada.
+> - **S5 (sebagian):** `PROVISIONING_TOKEN` minimal 43 karakter; token yang lebih pendek mematikan provisioning. Provisioning, rotasi, dan reset dicatat di log, begitu juga token yang ditolak (`provisioning_token_rejected`, IP pemanggil). Batas percobaan menunggu perubahan API list (`429` belum ada di endpoint `/admin`).
 > - **S6:** validator `JWT_ACCESS_SECRET` minimal 32 karakter.
 > - **S7:** `/docs`, `/redoc`, `/openapi.json` mati bila `ENVIRONMENT=production` (bisa diubah dengan `API_DOCS_ENABLED`).
 > - **S10:** minimum secret perangkat 43 karakter, dan nilai lebih rendah dinaikkan ke 43.

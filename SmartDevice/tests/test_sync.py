@@ -84,6 +84,17 @@ def test_events_go_oldest_first_with_their_own_ids(db, monkeypatch) -> None:
     assert [e["occurred_at"] for e in sent] == sorted(e["occurred_at"] for e in sent)
 
 
+def test_events_are_sent_with_the_device_timezone_offset(db, monkeypatch) -> None:
+    """Stored naive (local SQLite), sent with the offset (DEVICE_CONTRACT §6 row 3)."""
+    db.update_device_state(sync.config.STATE_TIMEZONE, "Asia/Makassar")
+    backend = _Backend(_Response(200, {"results": [], "latest_config_version": 0}))
+    _use(monkeypatch, backend)
+    sync.flush_pending_events(db)
+    assert backend.batches[0][0]["occurred_at"] == "2026-01-01T07:00:00+08:00"
+    assert db.get_unsynced_events() == []
+    assert db.get_events_between(T0, T0 + timedelta(minutes=1))[0]["occurred_at"] == T0.isoformat()
+
+
 def test_pulled_config_applies_refill_mode_and_timezone(db, monkeypatch) -> None:
     config_body = {
         "config_version": 7, "timezone": "Asia/Makassar", "chime_volume_level": "MEDIUM",
@@ -125,6 +136,8 @@ def test_heartbeat_stores_the_server_interval_and_sends_simulated_readings(db, m
     assert db.get_device_state("heartbeat_interval_seconds") == "20"
     assert sent[0]["wifi_rssi_dbm"] == sync.config.SIMULATED_WIFI_RSSI_DBM
     assert sent[0]["rtc_backup_active"] is sync.config.SIMULATED_RTC_BACKUP_ACTIVE
+    # Default device timezone (Asia/Jakarta): the RTC reading carries +07:00 (contract §6 row 3).
+    assert sent[0]["rtc_time"] == sent[0]["sent_at"] == "2026-01-01T07:00:00+07:00"
 
 
 def test_config_ack_uses_the_device_clock(db, monkeypatch) -> None:

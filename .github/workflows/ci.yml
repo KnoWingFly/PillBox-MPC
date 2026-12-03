@@ -56,6 +56,20 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
 
+  backend-image:
+    name: Backend (Docker image)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # The image Render/Railway build (Backend/Dockerfile); fails here before it fails a deploy.
+      - run: docker build --tag pillcare-backend:ci Backend
+      # The app imports inside the image with every dependency it ships. Importing opens no
+      # database connection (engines are created lazily), so a placeholder URL is enough.
+      - run: >-
+          docker run --rm --entrypoint /app/.venv/bin/python
+          --env DATABASE_URL=postgresql://ci:ci@localhost:5432/unused_ci
+          pillcare-backend:ci -c "import app.main; print('image ok')"
+
   smartdevice:
     name: SmartDevice (pytest)
     runs-on: ubuntu-24.04
