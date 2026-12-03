@@ -6,6 +6,8 @@ import { newPasswordProblem } from '@/lib/password-strength';
 import { normalizeIdNationalPhone } from '@/lib/phone';
 
 const V = Strings.validation;
+// Deliberately simple: the server owns the real rule, this only catches obvious typos.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type SignInValues = { email: string; password: string };
 
@@ -19,6 +21,9 @@ export type SignUpValues = {
   consent: boolean;
 };
 
+export type SignInErrors = Partial<Record<keyof SignInValues, string>>;
+export type SignUpErrors = Partial<Record<keyof SignUpValues, string>>;
+
 export const EMPTY_SIGN_UP: SignUpValues = {
   fullName: '',
   email: '',
@@ -28,22 +33,47 @@ export const EMPTY_SIGN_UP: SignUpValues = {
   consent: false,
 };
 
-export function validateSignIn(values: SignInValues): string | null {
-  if (!values.email.trim() || !values.password) return V.required;
+export function validateSignInFields(values: SignInValues): SignInErrors {
+  const errors: SignInErrors = {};
+  const email = emailProblem(values.email);
+  if (email) errors.email = email;
+  if (!values.password) errors.password = V.passwordRequired;
+  return errors;
+}
+
+/** Email-only check for the forgot-password form. */
+export function emailProblem(raw: string): string | null {
+  const email = raw.trim();
+  if (!email) return V.emailRequired;
+  if (!EMAIL_PATTERN.test(email)) return V.emailInvalid;
   return null;
 }
 
-export function validateSignUp(values: SignUpValues): string | null {
-  if (!values.fullName.trim() || !values.email.trim() || !values.phone.trim() || !values.password) return V.required;
-  if (!normalizeIdNationalPhone(values.phone)) return V.whatsappFormat;
+export function validateSignUpFields(values: SignUpValues): SignUpErrors {
+  const errors: SignUpErrors = {};
+  if (!values.fullName.trim()) errors.fullName = V.nameRequired;
+
+  const email = emailProblem(values.email);
+  if (email) errors.email = email;
+
+  if (!values.phone.trim()) errors.phone = V.phoneRequired;
+  else if (!normalizeIdNationalPhone(values.phone)) errors.phone = V.whatsappFormat;
+
   const passwordProblem = newPasswordProblem(values.password);
-  if (passwordProblem) return passwordProblem;
-  if (values.password !== values.confirmPassword) return V.passwordMismatch;
-  if (!values.consent) return V.consentRequired;
-  return null;
+  if (passwordProblem) errors.password = passwordProblem;
+
+  if (!values.confirmPassword) errors.confirmPassword = V.passwordRequired;
+  else if (values.password !== values.confirmPassword) errors.confirmPassword = V.passwordMismatch;
+
+  if (!values.consent) errors.consent = V.consentRequired;
+  return errors;
 }
 
-/** Request body (without timezone, which the auth context adds) for a form that passed validateSignUp. */
+export function hasErrors(errors: object): boolean {
+  return Object.keys(errors).length > 0;
+}
+
+/** Request body (without timezone, which the auth context adds) for a form that passed validation. */
 export function toRegisterInput(values: SignUpValues): Omit<RegisterInput, 'timezone'> {
   return {
     full_name: values.fullName.trim(),
