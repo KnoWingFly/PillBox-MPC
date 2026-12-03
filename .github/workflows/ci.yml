@@ -1,0 +1,100 @@
+# Checks every push to main and every pull request: Backend tests against a throwaway Postgres,
+# SmartDevice emulator tests (Qt offscreen), and the Mobile typecheck and lint.
+# Commands mirror the ones in each folder's CLAUDE.md / README.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "24"
+  PNPM_VERSION: "12.6.0"
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pillcare_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Disposable CI database: the name must contain "test" (Backend/tests/conftest.py refuses otherwise).
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pillcare_test
+    defaults:
+      run:
+        working-directory: Backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          working-directory: Backend
+          enable-cache: true
+          cache-dependency-glob: Backend/uv.lock
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  smartdevice:
+    name: SmartDevice (pytest)
+    runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        working-directory: SmartDevice
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: SmartDevice/requirements.txt
+      # Shared libraries PySide6 (QtGui, QtMultimedia) loads even on the offscreen platform.
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0t64 libpulse0
+      - run: pip install -r requirements.txt
+      - run: pytest
+
+  mobile:
+    name: Mobile (typecheck + lint)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: Mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: Mobile/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Generates the Prisma client types that src/server/ imports; needs no database.
+      - run: pnpm exec prisma generate
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm exec expo lint src lib components context
