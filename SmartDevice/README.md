@@ -80,6 +80,19 @@ Without a usable file the simulator falls back to the system beep, which is
 often silent on Linux. To convert another file:
 `ffmpeg -i chime.mp3 -ac 1 -ar 44100 -c:a pcm_s16le smart_pillbox/assets/chime.wav`
 
+## Look and assets
+
+The middle zone is drawn as the product: a pearl-white shell (`gui/device_shell.py`) with brand
+print, power LED (green online, breathing amber offline) and a speaker grille that pulses while it
+rings; an OLED module (`gui/lcd_widget.py`) with Wi-Fi and battery icons and a 7-segment clock;
+and eight chambers printed A1-A4 / B1-B4 with a smoked hinged lid, a glowing LED light pipe and a
+status chip. Popping up, opening and closing animate; durations are in `config.py`.
+
+Short mechanical effects (pop-up motor, lid open/close, locked solenoid, sachet drop) play with the
+chime; `PILLCARE_SFX=0` mutes them. Regenerate them with `python tools/make_sounds.py`.
+Every bundled file and its licence is listed in `smart_pillbox/assets/CREDITS.md`; a missing file
+falls back to a system font or the vector drawing.
+
 ## Connecting to the PillCare backend
 
 1. Start the backend (`Backend/README.md`). It must have `PROVISIONING_TOKEN` set in `Backend/.env`.
