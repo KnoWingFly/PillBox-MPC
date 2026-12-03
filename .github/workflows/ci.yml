@@ -46,7 +46,8 @@ jobs:
         working-directory: Backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      # setup-uv publishes exact release tags only (no floating "v10").
+      - uses: astral-sh/setup-uv@v10.4.1
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           working-directory: Backend
@@ -96,5 +97,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Generates the Prisma client types that src/server/ imports; needs no database.
       - run: pnpm exec prisma generate
+      # expo-env.d.ts (Expo's ambient types, e.g. CSS imports) is gitignored and written by
+      # `expo start`; CI never starts Expo, so write the same one-line file here.
+      - run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
       - run: pnpm exec tsc --noEmit
       - run: pnpm exec expo lint src lib components context
