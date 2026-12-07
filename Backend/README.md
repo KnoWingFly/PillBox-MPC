@@ -3,7 +3,7 @@
 FastAPI + async SQLAlchemy 2 + Supabase Postgres. Serves the caregiver app (REST) and the smart pillbox (REST and WebSocket), and runs two in-process background tasks: device presence and the missed-dose rules engine.
 
 - Device protocol for the SmartDevice team: [`../docs/DEVICE_CONTRACT.md`](../docs/DEVICE_CONTRACT.md)
-- OpenAPI docs while running: http://localhost:8000/docs
+- OpenAPI docs while running: http://localhost:8000/docs (off when `ENVIRONMENT=production` unless `API_DOCS_ENABLED=true`)
 
 ## Layout
 
@@ -110,7 +110,7 @@ Type `open 1`, `close 1`, `wifi off`, `wifi on`, `status`, `help` while it runs.
 | Invitations | `POST/GET /elderly/{id}/invitations`, `DELETE /elderly/{id}/invitations/{invitation_id}`, `POST /invitations/preview`, `POST /invitations/accept` (rules: `docs/ai/domain.md`, "Roles") |
 | Elderly validation | `POST`/`PUT /elderly`: `full_name` is trimmed, `ELDERLY_NAME_MIN_LENGTH`..100 chars; `birth_date` must not be in the future nor more than `ELDERLY_MAX_AGE_YEARS` ago; `contact_phone` is E.164. Failures are `422 VALIDATION_ERROR` with `details[].path` (e.g. `body.birth_date`). A profile can be created with only `full_name`; devices are added afterwards through pairing. |
 | Journal | `GET /elderly/{id}/journal/calendar?month=YYYY-MM`, `GET /elderly/{id}/journal/{YYYY-MM-DD}`, `GET /elderly/{id}/journal/summary?start&end`, `PUT /journal/dose-logs/{id}/manual-confirmation` |
-| Notifications | `GET /notifications?tab=ALL\|LATE_MISSED\|RESOLVED&elderly_id&device_id&page&limit` (`unread_count` follows `elderly_id`/`device_id`), `GET /notifications/{id}`, `PUT /notifications/{id}/read`, `PUT /notifications/read-all`, `PUT /notifications/{id}/resolve`, `DELETE /notifications?device_id&up_to_created_at&up_to_id` (one pillbox's rows, or up to a boundary), `DELETE /notifications/{id}` |
+| Notifications | `GET /notifications?tab=ALL\|LATE_MISSED\|RESOLVED&elderly_id&device_id&created_from&created_before&page&limit` (`unread_count` follows `elderly_id`/`device_id`; `created_from`/`created_before` are an optional half-open ISO 8601 range with offset that, like `tab`, narrows `data`/`total` only), `GET /notifications/{id}`, `PUT /notifications/{id}/read`, `PUT /notifications/read-all`, `PUT /notifications/{id}/resolve`, `DELETE /notifications?device_id&up_to_created_at&up_to_id` (one pillbox's rows, or up to a boundary), `DELETE /notifications/{id}` |
 | App push (no prefix) | WS `/ws/app`: first message `{"type":"auth","token":"<access token>"}`, then right after each commit the server sends `{"type":"notifications","items":[…]}` (the new rows, as in `GET /notifications`) or `{"type":"device","device_id","status":{…}}` (the `GET /devices/{id}/status` body), so the app updates without refetching. Polling stays as the fallback (`app/services/app_hub.py`) |
 | Admin | `POST /admin/devices`, `POST /admin/devices/{code}/rotate-secret`, `POST /admin/devices/{code}/reset` (factory reset: unpair, delete schedules, doses, events, stock, notifications) (X-Provisioning-Token) |
 | Misc | `GET /me`, `GET /health`, `GET /health/db` |

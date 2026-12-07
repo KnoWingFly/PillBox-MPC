@@ -248,7 +248,7 @@ Berikut adalah daftar endpoint REST API yang dikonsumsi oleh aplikasi **React Na
 ### B. Profil Lansia & Multi-Caregiver
 - `POST /elderly` & `GET /elderly` (Melihat semua lansia yang dipantau + agregat kepatuhan hari ini)
 - `GET /elderly/{elderly_id}` (Detail lansia & daftar perangkat yang terhubung)
-- `POST /elderly/{elderly_id}/caregivers` (Undang perawat lain: role ADMIN / PEMANTAU)
+- `POST /elderly/{elderly_id}/caregivers` (Undang perawat lain: role ADMIN / PEMANTAU). *Catatan 3 Des 2026: dihapus, diganti undangan berkode `POST /elderly/{elderly_id}/invitations`.*
 - `GET /elderly/{elderly_id}/notification-preferences` & `PUT ...` (Setting jalur Push / WhatsApp)
 
 ### C. Manajemen Perangkat (Pairing & Status)

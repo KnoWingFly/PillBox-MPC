@@ -1,58 +1,29 @@
 import Constants from 'expo-constants';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Linking, ScrollView, Text, View } from 'react-native';
 
+import { AppConfig } from '@/config';
 import { Strings } from '@/constants/strings';
-import * as tokens from '@/theme/tokens';
+import { useAccountSetting } from '@/hooks/use-account-setting';
+import { useAuth } from '@/hooks/use-auth';
+import type { DashboardInsights } from '@/hooks/use-dashboard-insights';
 import type { Pillbox } from '@root/lib/devices';
-import type { ElderlyDetail, NotificationPreferences, PreferenceToggle } from '@root/lib/insights';
+import type { ElderlyDetail } from '@root/lib/insights';
 import { SLOT_IDS, type DeviceStatus } from '@root/lib/types';
 
+import { AccountCard } from '../account/account-card';
+import { AccountPrefsCard } from '../account/account-prefs-card';
+import { DeleteAccountDialog } from '../account/delete-account-dialog';
+import { EditProfileSheet } from '../account/edit-profile-sheet';
+import { CaregiversSection } from '../members/caregivers-section';
 import { ProfilesWithoutPillboxCard } from '../members/profiles-without-pillbox';
-import { Avatar, ListRow, SectionTitle, SwitchRow } from './blocks';
-import { ageInYears, batteryText, deviceLook } from './helpers';
-import { Button, Card, Divider, LoadErrorBox, ScreenHeader, StatusPill } from './ui';
+import { Avatar, ListRow, SectionTitle } from './blocks';
+import { ageInYears, batteryText, deviceLook, type ToastTone } from './helpers';
+import { NotificationPrefsCard } from './notification-prefs-card';
+import { PillboxSettingsRows } from './pillbox-settings';
+import { Button, ButtonRow, Card, Divider, ScreenHeader, StatusPill } from './ui';
 
 const S = Strings.settings;
-const PREFERENCE_KEYS: PreferenceToggle[] = ['notify_on_missed', 'notify_on_taken', 'notify_on_device_offline', 'notify_on_low_battery'];
-
-function AccountCard({
-  name,
-  email,
-  accountId,
-  role,
-}: {
-  name: string;
-  email: string | null;
-  accountId: string | null;
-  role: Pillbox['myRole'];
-}) {
-  return (
-    <Card>
-      <View className="flex-row items-center gap-3">
-        <Avatar name={name} size="lg" online />
-        <View className="flex-1 gap-0.5">
-          <View className="flex-row flex-wrap items-center gap-2">
-            <Text className="text-title font-bold text-ink" numberOfLines={1}>
-              {name}
-            </Text>
-            <StatusPill label={S.active} tone="ontime" />
-          </View>
-          {role && <Text className="text-body-sm font-semibold text-primary">{Strings.shell.roles[role]}</Text>}
-          {email && (
-            <Text className="text-body-sm text-ink-muted" numberOfLines={1}>
-              {email}
-            </Text>
-          )}
-        </View>
-      </View>
-      {accountId && (
-        <Text className="text-caption text-ink-muted" selectable>
-          {S.accountId}: <Text className="font-semibold text-ink">{accountId}</Text>
-        </Text>
-      )}
-    </Card>
-  );
-}
 
 function ElderlyCard({
   elderly,
@@ -61,6 +32,8 @@ function ElderlyCard({
   onCall,
   onSwitch,
   onAdd,
+  onEdit,
+  footer,
 }: {
   elderly: ElderlyDetail | null;
   pillbox: Pillbox | null;
@@ -68,6 +41,10 @@ function ElderlyCard({
   onCall: () => void;
   onSwitch: () => void;
   onAdd?: () => void;
+  /** OWNER / ADMIN, backend mode. */
+  onEdit?: () => void;
+  /** Lower part of the card, below a divider (the OWNER's caregivers). */
+  footer?: ReactNode;
 }) {
   const name = elderly?.fullName ?? pillbox?.elderlyName ?? null;
   const age = ageInYears(elderly?.birthDate ?? null, nowMs);
@@ -88,10 +65,12 @@ function ElderlyCard({
       {elderly?.contactPhone && (
         <ListRow icon="call-outline" tone="missed" title={S.callElder} subtitle={elderly.contactPhone} onPress={onCall} />
       )}
-      <View className="gap-2">
-        <Button label={S.switchProfile} icon="swap-horizontal" variant="secondary" size="sm" onPress={onSwitch} />
-        {onAdd && <Button label={S.addElderly} icon="person-add-outline" variant="secondary" size="sm" onPress={onAdd} />}
-      </View>
+      <ButtonRow>
+        {onEdit && <Button key="edit" label={S.editElderly} icon="create-outline" variant="secondary" size="sm" onPress={onEdit} />}
+        <Button key="switch" label={S.switchProfile} icon="swap-horizontal" variant="secondary" size="sm" onPress={onSwitch} />
+        {onAdd && <Button key="add" label={S.addElderly} icon="person-add-outline" variant="secondary" size="sm" onPress={onAdd} />}
+      </ButtonRow>
+      {footer}
     </Card>
   );
 }
@@ -101,11 +80,14 @@ function DeviceCard({
   now,
   onOpen,
   onAdd,
+  settings,
 }: {
   device: DeviceStatus | null;
   now: number;
   onOpen: () => void;
   onAdd?: () => void;
+  /** Volume, timezone and PIN rows of the active pillbox (each starts with a divider). */
+  settings: ReactNode;
 }) {
   const look = device ? deviceLook(device, now) : null;
   const open = device?.openSlots ?? [];
@@ -131,43 +113,9 @@ function DeviceCard({
           onPress={onOpen}
         />
       )}
+      {device && settings}
+      {device && onAdd && <Divider />}
       {onAdd && <ListRow icon="add-circle-outline" title={S.addDevice} subtitle={S.addDeviceText} onPress={onAdd} />}
-    </Card>
-  );
-}
-
-function PreferencesCard({
-  prefs,
-  error,
-  busy,
-  onToggle,
-  onRetry,
-}: {
-  prefs: NotificationPreferences | null;
-  /** The last load failed (shown instead of an endless spinner). */
-  error: boolean;
-  busy: PreferenceToggle | null;
-  onToggle: (key: PreferenceToggle, value: boolean) => void;
-  onRetry: () => void;
-}) {
-  return (
-    <Card>
-      {prefs === null && error ? (
-        <LoadErrorBox text={S.prefsLoadError} onRetry={onRetry} />
-      ) : prefs === null ? (
-        <ActivityIndicator color={tokens.colors.primary.DEFAULT} accessibilityLabel={S.prefsLoading} />
-      ) : (
-        PREFERENCE_KEYS.map((key) => (
-          <SwitchRow
-            key={key}
-            title={S.prefs[key].title}
-            text={S.prefs[key].text}
-            value={prefs[key]}
-            disabled={busy !== null}
-            onChange={(value) => onToggle(key, value)}
-          />
-        ))
-      )}
     </Card>
   );
 }
@@ -175,38 +123,32 @@ function PreferencesCard({
 export function SettingsTab({
   now,
   pillboxNow,
-  userName,
-  email,
-  accountId,
   pillbox,
   elderly,
   device,
-  prefs,
-  prefsError,
-  prefsBusy,
-  onTogglePreference,
-  onRetryPrefs,
+  insights,
+  canEditDevice,
+  onToast,
   onCallElder,
   onOpenDevice,
   onAddElderly,
   onAddDevice,
   onOpenMembers,
   onJoinWithCode,
+  onOpenElderlyList,
+  onEditElderly,
   onSignOut,
 }: {
   now: number;
   pillboxNow: number;
-  userName: string;
-  email: string | null;
-  accountId: string | null;
   pillbox: Pillbox | null;
   elderly: ElderlyDetail | null;
   device: DeviceStatus | null;
-  prefs: NotificationPreferences | null;
-  prefsError: boolean;
-  prefsBusy: PreferenceToggle | null;
-  onTogglePreference: (key: PreferenceToggle, value: boolean) => void;
-  onRetryPrefs: () => void;
+  /** Clock, chime volume and notification preferences of the active pillbox, with their saves. */
+  insights: DashboardInsights;
+  /** OWNER / ADMIN of the active pillbox's elderly (always true in mock mode). */
+  canEditDevice: boolean;
+  onToast: (text: string, tone: ToastTone) => void;
   onCallElder: () => void;
   onOpenDevice: () => void;
   /** Omitted when profiles or pairing are unavailable (mock mode). */
@@ -215,29 +157,73 @@ export function SettingsTab({
   /** Omitted when the elderly profile is unknown or in mock mode. */
   onOpenMembers?: () => void;
   onJoinWithCode?: () => void;
+  onOpenElderlyList?: () => void;
+  /** Omitted unless the caregiver is OWNER / ADMIN of the active pillbox's elderly (backend mode). */
+  onEditElderly?: () => void;
   onSignOut: () => void;
 }) {
   const version = Constants.expoConfig?.version;
+  const { user, signInMethod } = useAuth();
+  const account = useAccountSetting();
+  const setting = account.setting;
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const role = pillbox?.myRole ?? null;
+  const elderlyId = pillbox?.elderlyId ?? elderly?.id ?? null;
+  const elderlyName = elderly?.fullName ?? pillbox?.elderlyName ?? Strings.shell.elderlyFallback;
+
+  const manageGoogle = () => {
+    Linking.openURL(AppConfig.googleAccountUrl).catch(() => onToast(S.manageGoogleFailed, 'error'));
+  };
+
+  const saveProfile = async (input: Parameters<typeof account.save>[0]) => {
+    await account.save(input);
+    setProfileOpen(false);
+    onToast(Strings.account.saved, 'success');
+  };
+
   return (
     <ScrollView contentContainerClassName="gap-3 px-4 pb-8 pt-4">
       <ScreenHeader title={S.title} subtitle={S.subtitle} />
-      <AccountCard name={userName} email={email} accountId={accountId} role={pillbox?.myRole ?? null} />
-
-      <SectionTitle
-        icon="accessibility-outline"
-        title={S.elderlyTitle}
-        right={elderly ? <Text className="text-caption text-ink-muted">{S.caregivers(elderly.caregiverCount)}</Text> : undefined}
+      <AccountCard
+        name={user?.full_name ?? setting?.full_name ?? Strings.shell.caregiverFallback}
+        email={user?.email ?? setting?.email ?? null}
+        role={role}
+        setting={setting}
+        signInMethod={signInMethod}
+        loadError={account.loadError}
+        onRetry={() => void account.reload()}
+        onEdit={() => setProfileOpen(true)}
+        onManageGoogle={manageGoogle}
       />
-      <ElderlyCard elderly={elderly} pillbox={pillbox} nowMs={pillboxNow} onCall={onCallElder} onSwitch={onOpenDevice} onAdd={onAddElderly} />
-      {(onOpenMembers || onJoinWithCode) && (
-        <Card>
-          {onOpenMembers && (
-            <ListRow
-              icon="people-outline"
-              title={S.membersTitle}
-              subtitle={elderly ? S.membersCount(elderly.caregiverCount) : undefined}
-              onPress={onOpenMembers}
+
+      <SectionTitle icon="accessibility-outline" title={S.elderlyTitle} />
+      <ElderlyCard
+        elderly={elderly}
+        pillbox={pillbox}
+        nowMs={pillboxNow}
+        onCall={onCallElder}
+        onSwitch={onOpenDevice}
+        onAdd={onAddElderly}
+        onEdit={onEditElderly}
+        footer={
+          elderlyId && role === 'OWNER' && onOpenMembers ? (
+            <CaregiversSection
+              key={elderlyId}
+              elderlyId={elderlyId}
+              elderlyName={elderlyName}
+              onToast={onToast}
+              onOpenMembers={onOpenMembers}
             />
+          ) : undefined
+        }
+      />
+      {(onOpenMembers || onJoinWithCode || onOpenElderlyList) && (
+        <Card>
+          {/* No member count here: only the OWNER sees how many caregivers there are (card above). */}
+          {onOpenMembers && <ListRow icon="people-outline" title={S.membersTitle} onPress={onOpenMembers} />}
+          {onOpenElderlyList && (
+            <ListRow icon="albums-outline" title={S.elderlyList} subtitle={S.elderlyListText} onPress={onOpenElderlyList} />
           )}
           {onJoinWithCode && (
             <ListRow icon="key-outline" tone="neutral" title={S.joinWithCode} subtitle={S.joinWithCodeText} onPress={onJoinWithCode} />
@@ -246,15 +232,24 @@ export function SettingsTab({
       )}
       <ProfilesWithoutPillboxCard refreshKey={pillbox?.id ?? null} />
 
+      <SectionTitle icon="person-circle-outline" title={S.accountPrefsTitle} />
+      <AccountPrefsCard onToast={onToast} />
+
       <SectionTitle
         icon="hardware-chip-outline"
         title={S.deviceTitle}
         right={device ? <StatusPill label={device.online ? Strings.shell.online : Strings.shell.offline} tone={device.online ? 'ontime' : 'missed'} /> : undefined}
       />
-      <DeviceCard device={device} now={now} onOpen={onOpenDevice} onAdd={onAddDevice} />
+      <DeviceCard
+        device={device}
+        now={now}
+        onOpen={onOpenDevice}
+        onAdd={onAddDevice}
+        settings={<PillboxSettingsRows insights={insights} canEdit={canEditDevice} isOwner={role === 'OWNER'} onToast={onToast} />}
+      />
 
       <SectionTitle icon="notifications-outline" title={S.notifyTitle} right={<Text className="text-caption text-ink-muted">{S.notifyHint}</Text>} />
-      <PreferencesCard prefs={prefs} error={prefsError} busy={prefsBusy} onToggle={onTogglePreference} onRetry={onRetryPrefs} />
+      <NotificationPrefsCard insights={insights} onToast={onToast} />
 
       <SectionTitle icon="help-circle-outline" title={S.aboutTitle} />
       <Card>
@@ -266,13 +261,21 @@ export function SettingsTab({
         />
       </Card>
 
-      <View className="mt-2">
+      <View className="mt-2 gap-1">
         <Button label={S.signOut} icon="log-out-outline" variant="danger-soft" onPress={onSignOut} />
+        {setting && (
+          <Button label={S.deleteAccount} icon="trash-outline" variant="danger-ghost" size="sm" onPress={() => setDeleteOpen(true)} />
+        )}
       </View>
       <View className="items-center gap-1 py-4">
         <Text className="text-body-sm font-bold text-ink">{S.footerTitle}</Text>
         <Text className="text-center text-caption text-ink-muted">{S.footerText}</Text>
       </View>
+
+      {profileOpen && setting && <EditProfileSheet setting={setting} onSave={saveProfile} onClose={() => setProfileOpen(false)} />}
+      {deleteOpen && setting && (
+        <DeleteAccountDialog email={setting.email} needsPassword={setting.has_password} onCancel={() => setDeleteOpen(false)} />
+      )}
     </ScrollView>
   );
 }

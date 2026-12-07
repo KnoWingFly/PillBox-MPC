@@ -10,6 +10,21 @@ import httpx
 from tests.helpers import API, create_caregiver, create_schedule, event, paired_device, send_telemetry
 
 JAKARTA = ZoneInfo("Asia/Jakarta")
+# Candidate hours for edits that must not hit a slot under way: six hours apart, so one is always
+# at least three hours from now, and none is near midnight (the tests also use the hour before and after).
+QUIET_HOURS = (3, 9, 15, 21)
+HOURS_PER_DAY = 24
+
+
+def _quiet_hour() -> int:
+    """The candidate hour farthest from the current time on the device clock (Asia/Jakarta)."""
+    now = datetime.now(JAKARTA).hour
+
+    def distance(hour: int) -> int:
+        gap = abs(hour - now)
+        return min(gap, HOURS_PER_DAY - gap)
+
+    return max(QUIET_HOURS, key=distance)
 
 
 async def _save(client: httpx.AsyncClient, owner, device, slots: list[dict]) -> httpx.Response:
@@ -79,37 +94,43 @@ async def test_slot_under_way_cannot_be_changed_until_decided(client: httpx.Asyn
 async def test_single_schedule_update_changes_the_times(client: httpx.AsyncClient, db: asyncpg.Connection) -> None:
     owner = await create_caregiver(db, "Owner")
     device = await paired_device(client, owner)
-    created = await create_schedule(client, owner, device, slot=1, start="07:00", end="07:30", tolerance=30)
+    hour = _quiet_hour()
+    created = await create_schedule(
+        client, owner, device, slot=1, start=f"{hour:02d}:00", end=f"{hour:02d}:30", tolerance=30
+    )
+    new_start, new_end = f"{hour + 1:02d}:00", f"{hour + 1:02d}:15"
 
     res = await client.put(
         f"{API}/devices/{device.id}/schedules/{created['id']}",
-        json={"window_start": "08:00", "window_end": "08:15"},
+        json={"window_start": new_start, "window_end": new_end},
         headers=owner.headers,
     )
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["window_start"] == "08:00" and body["window_end"] == "08:15"
+    assert body["window_start"] == new_start and body["window_end"] == new_end
     # Fields left out of the body keep their values.
     assert body["medication_name"] == "Amlodipine" and body["tolerance_minutes"] == 30
     assert body["config_version"] > created["config_version"]
     row = await db.fetchrow("SELECT window_start, window_end FROM schedules WHERE id = $1", UUID(created["id"]))
-    assert f"{row['window_start']:%H:%M}" == "08:00" and f"{row['window_end']:%H:%M}" == "08:15"
+    assert f"{row['window_start']:%H:%M}" == new_start and f"{row['window_end']:%H:%M}" == new_end
 
 
 async def test_single_schedule_update_of_other_fields(client: httpx.AsyncClient, db: asyncpg.Connection) -> None:
     owner = await create_caregiver(db, "Owner")
     device = await paired_device(client, owner)
-    created = await create_schedule(client, owner, device, slot=2, start="12:00", end="12:30")
+    hour = _quiet_hour()
+    start = f"{hour:02d}:00"
+    created = await create_schedule(client, owner, device, slot=2, start=start, end=f"{hour:02d}:30")
     url = f"{API}/devices/{device.id}/schedules/{created['id']}"
 
     res = await client.put(url, json={"medication_name": "Metformin", "tolerance_minutes": 45}, headers=owner.headers)
     assert res.status_code == 200, res.text
     assert res.json()["medication_name"] == "Metformin" and res.json()["tolerance_minutes"] == 45
-    assert res.json()["window_start"] == "12:00"
+    assert res.json()["window_start"] == start
 
     # A required field sent as null is refused, not stored.
     res = await client.put(url, json={"window_start": None}, headers=owner.headers)
     assert res.status_code == 422 and res.json()["error"]["code"] == "VALIDATION_ERROR"
     # An end before the start is refused.
-    res = await client.put(url, json={"window_end": "11:00"}, headers=owner.headers)
+    res = await client.put(url, json={"window_end": f"{hour - 1:02d}:00"}, headers=owner.headers)
     assert res.status_code == 422, res.text

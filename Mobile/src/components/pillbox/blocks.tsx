@@ -26,13 +26,22 @@ function initials(name: string): string {
   return parts.slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
 }
 
+export type AvatarSize = 'sm' | 'md' | 'lg';
+
+/** Box and initials classes per avatar size (also for shapes that sit next to avatars, e.g. "+3"). */
+export const AVATAR_SIZE: Record<AvatarSize, { box: string; text: string }> = {
+  sm: { box: 'h-9 w-9', text: 'text-caption' },
+  md: { box: 'h-11 w-11', text: 'text-body-sm' },
+  lg: { box: 'h-16 w-16', text: 'text-title' },
+};
+
 /** Round initials avatar, with an optional presence dot. */
-export function Avatar({ name, size = 'md', online }: { name: string; size?: 'md' | 'lg'; online?: boolean }) {
-  const box = size === 'lg' ? 'h-16 w-16' : 'h-11 w-11';
+export function Avatar({ name, size = 'md', online }: { name: string; size?: AvatarSize; online?: boolean }) {
+  const look = AVATAR_SIZE[size];
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={Strings.shell.avatarA11y(name)}>
-      <View className={`items-center justify-center rounded-full bg-primary-light ${box}`}>
-        <Text className={`font-bold text-primary-dark ${size === 'lg' ? 'text-title' : 'text-body-sm'}`}>{initials(name)}</Text>
+      <View className={`items-center justify-center rounded-full bg-primary-light ${look.box}`}>
+        <Text className={`font-bold text-primary-dark ${look.text}`}>{initials(name)}</Text>
       </View>
       {online !== undefined && (
         <View

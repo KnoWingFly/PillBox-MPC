@@ -62,8 +62,9 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn} redirectTo={signedOutHome}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="explore" />
+        <Stack.Screen name="elderly/index" />
         <Stack.Screen name="elderly/new" />
+        <Stack.Screen name="elderly/[id]/edit" />
         <Stack.Screen name="elderly/[id]/schedule" />
         <Stack.Screen name="elderly/[id]/members" />
       </Stack.Protected>

@@ -57,7 +57,7 @@ export function validateSignUpFields(values: SignUpValues): SignUpErrors {
   if (email) errors.email = email;
 
   if (!values.phone.trim()) errors.phone = V.phoneRequired;
-  else if (!normalizeIdNationalPhone(values.phone)) errors.phone = V.whatsappFormat;
+  else if (!normalizeIdNationalPhone(values.phone)) errors.phone = V.phoneFormat;
 
   const passwordProblem = newPasswordProblem(values.password);
   if (passwordProblem) errors.password = passwordProblem;

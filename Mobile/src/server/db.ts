@@ -2,10 +2,16 @@
 // (e.g. a Workers-compatible adapter) without touching the rest of the server.
 import { PrismaClient } from '@prisma/client';
 
+import { serverConfig } from './config';
+
 const globalForPrisma = globalThis as unknown as { __prisma?: PrismaClient };
 
 const isNew = !globalForPrisma.__prisma;
-export const db: PrismaClient = globalForPrisma.__prisma ?? new PrismaClient();
+export const db: PrismaClient =
+  globalForPrisma.__prisma ??
+  new PrismaClient({
+    transactionOptions: { maxWait: serverConfig.dbTransactionMaxWaitMs, timeout: serverConfig.dbTransactionTimeoutMs },
+  });
 
 // Reuse one client across dev-server reloads instead of opening new pools.
 if (process.env.NODE_ENV !== 'production') globalForPrisma.__prisma = db;

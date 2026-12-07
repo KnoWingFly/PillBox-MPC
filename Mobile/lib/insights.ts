@@ -55,7 +55,15 @@ export interface DeviceClock {
   isAccurate: boolean | null;
   autoSyncTimezone: boolean;
   timezone: string;
+  /** Not a clock value, but read from the same GET /devices/{id}: how loud the pillbox chimes. */
+  chimeVolume: ChimeVolume;
 }
+
+/** Backend ChimeVolume (DeviceUpdateIn.chime_volume_level), quietest first. */
+export const CHIME_VOLUMES = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export type ChimeVolume = (typeof CHIME_VOLUMES)[number];
+/** The backend's default for a new pillbox (also what mock mode shows). */
+const DEFAULT_CHIME_VOLUME: ChimeVolume = 'MEDIUM';
 
 /** Backend NotificationPreferencesIO, wire shape (snake_case), sent back whole on PUT. */
 export interface NotificationPreferences {
@@ -69,6 +77,12 @@ export interface NotificationPreferences {
 }
 
 export type PreferenceToggle = 'notify_on_missed' | 'notify_on_taken' | 'notify_on_device_offline' | 'notify_on_low_battery';
+
+/**
+ * Choices for "Anggap terputus setelah" (minutes). The backend accepts 1 to 1440
+ * (MAX_DEVICE_OFFLINE_AFTER_MINUTES); a saved value outside this list is shown as an extra choice.
+ */
+export const OFFLINE_ALERT_MINUTES = [5, 10, 15, 30, 60] as const;
 
 type BackendDoseCard = {
   dose_log_id: string | null;
@@ -88,7 +102,7 @@ type BackendElderly = {
   caregiver_count: number;
 };
 type BackendClock = { is_accurate: boolean | null; auto_sync_timezone: boolean };
-type BackendDeviceDetail = { timezone: string; auto_sync_timezone: boolean };
+type BackendDeviceDetail = { timezone: string; auto_sync_timezone: boolean; chime_volume_level: ChimeVolume };
 
 
 function elderly(): string {
@@ -180,11 +194,14 @@ export async function getElderlyDetail(): Promise<ElderlyDetail | null> {
 }
 
 /**
- * Clock accuracy and timezone of the active pillbox. Backend: GET /devices/{id}/clock and /devices/{id}.
- * Also makes the pillbox's timezone the one every dose time and "today" is computed in.
+ * Clock accuracy, timezone and chime volume of the active pillbox. Backend: GET /devices/{id}/clock
+ * and /devices/{id}. Also makes the pillbox's timezone the one every dose time and "today" is
+ * computed in.
  */
 export async function getDeviceClock(): Promise<DeviceClock> {
-  if (USE_MOCK) return { isAccurate: true, autoSyncTimezone: true, timezone: AppConfig.fallbackTimezone };
+  if (USE_MOCK) {
+    return { isAccurate: true, autoSyncTimezone: true, timezone: AppConfig.fallbackTimezone, chimeVolume: DEFAULT_CHIME_VOLUME };
+  }
   const id = device();
   const [clock, detail] = await Promise.all([
     backendRequest<BackendClock>(`/devices/${id}/clock`),
@@ -195,6 +212,7 @@ export async function getDeviceClock(): Promise<DeviceClock> {
     isAccurate: clock.is_accurate,
     autoSyncTimezone: clock.auto_sync_timezone,
     timezone: detail.timezone || AppConfig.fallbackTimezone,
+    chimeVolume: detail.chime_volume_level ?? DEFAULT_CHIME_VOLUME,
   };
 }
 
@@ -208,6 +226,30 @@ export async function calibrateDeviceClock(pin: string): Promise<void> {
 export async function setAutoSyncTimezone(enabled: boolean): Promise<void> {
   if (USE_MOCK) return;
   await backendRequest(`/devices/${device()}`, 'PUT', { auto_sync_timezone: enabled });
+}
+
+/** "Volume bunyi". Backend: PUT /devices/{id} (OWNER / ADMIN); the pillbox gets it with its next config. */
+export async function setChimeVolume(level: ChimeVolume): Promise<void> {
+  if (USE_MOCK) return;
+  await backendRequest(`/devices/${device()}`, 'PUT', { chime_volume_level: level });
+}
+
+/**
+ * Picks the pillbox timezone by hand. That also turns automatic timezone sync off, so a later
+ * automatic change cannot undo the caregiver's choice. Backend: PUT /devices/{id} (OWNER / ADMIN).
+ */
+export async function setDeviceTimezone(timezone: string): Promise<void> {
+  if (USE_MOCK) return;
+  await backendRequest(`/devices/${device()}`, 'PUT', { timezone, auto_sync_timezone: false });
+}
+
+/**
+ * Backend: PUT /devices/{id}/pin (OWNER). A wrong current PIN answers CURRENT_PIN_INCORRECT and counts
+ * towards the PIN attempt limit (TOO_MANY_ATTEMPTS).
+ */
+export async function changeDevicePin(currentPin: string, newPin: string): Promise<void> {
+  if (USE_MOCK) return;
+  await backendRequest(`/devices/${device()}/pin`, 'PUT', { current_device_pin: currentPin, new_device_pin: newPin });
 }
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {

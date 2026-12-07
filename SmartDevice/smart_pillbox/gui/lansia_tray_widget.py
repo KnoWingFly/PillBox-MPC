@@ -4,14 +4,21 @@ import json
 from datetime import datetime
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import (
-    QPainter, QColor, QPen, QBrush, QLinearGradient, QFont
+    QPainter, QColor, QPen, QBrush, QLinearGradient, QFont, QImage
 )
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QListWidget, QListWidgetItem, QPushButton
 )
 
-from smart_pillbox.gui.sachet_graphic import SachetGraphic
+from smart_pillbox import config
+from smart_pillbox.gui import styles
+from smart_pillbox.gui.sachet_graphic import SachetGraphic, fit_rect
 from smart_pillbox.core.scheduler import PillboxScheduler
+
+
+_DROPZONE_IDLE_QSS = styles.panel_qss("TrayDropzone", styles.TRAY_CARD_BG, styles.TRAY_DASHED, 10, texture=config.TEXTURE_WOOD)
+_DROPZONE_HOVER_QSS = styles.panel_qss("TrayDropzone", styles.TRAY_CARD_BG, styles.ACTIVE_CYAN, 10, dashed=True, width=2,
+                                       texture=config.TEXTURE_WOOD)
 
 
 class WaterGlassWidget(QWidget):
@@ -21,9 +28,26 @@ class WaterGlassWidget(QWidget):
         super().__init__(parent)
         self.setFixedHeight(110)
 
+    _photo: QImage | None = None
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        if WaterGlassWidget._photo is None and config.IMAGE_WATER_GLASS.is_file():
+            WaterGlassWidget._photo = QImage(str(config.IMAGE_WATER_GLASS))
+        photo = WaterGlassWidget._photo
+        if photo is not None and not photo.isNull():
+            # The photo's white background multiplies away, so the wood shows through the glass.
+            target = fit_rect(photo.size(), QRectF(0, 4, self.width(), self.height() - 8))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 60))
+            painter.drawEllipse(QRectF(target.left() + 4, target.bottom() - 7, target.width() - 8, 10))
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+            painter.drawImage(target, photo)
+            painter.end()
+            return
 
         # Center glass
         w = 54.0
@@ -74,13 +98,8 @@ class IntakeLogItemWidget(QFrame):
 
     def __init__(self, slot_number: int, medication_name: str, time_str: str, parent=None):
         super().__init__(parent)
-        self.setStyleSheet("""
-            QFrame {
-                background-color: #0F172A;
-                border: 1px solid #334155;
-                border-radius: 6px;
-            }
-        """)
+        self.setObjectName("IntakeLogItem")
+        self.setStyleSheet(styles.panel_qss("IntakeLogItem", styles.TRAY_BG, styles.TRAY_CARD_BORDER, 6))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(3)
@@ -90,21 +109,14 @@ class IntakeLogItemWidget(QFrame):
         top_row.setContentsMargins(0, 0, 0, 0)
 
         lbl_time = QLabel(time_str)
-        lbl_time.setStyleSheet("color: #94A3B8; font-family: 'Consolas', monospace; font-size: 10px; font-weight: bold; border: none;")
+        lbl_time.setFont(styles.font(styles.FONT_MONO, styles.FONT_SIZE_CAPTION, bold=True))
+        lbl_time.setStyleSheet(styles.text_qss(styles.TEXT_MUTED))
         top_row.addWidget(lbl_time)
 
         top_row.addStretch()
 
         lbl_slot = QLabel(f"Slot {slot_number}")
-        lbl_slot.setStyleSheet("""
-            background-color: #1E293B;
-            color: #38BDF8;
-            font-size: 9px;
-            font-weight: bold;
-            border-radius: 3px;
-            padding: 1px 5px;
-            border: 1px solid #0284C7;
-        """)
+        lbl_slot.setStyleSheet(styles.text_qss(styles.TRAY_SLOT_TAG, extra=f"background-color: {styles.TRAY_CARD_BG}; border-radius: 3px; padding: 1px 5px; border: 1px solid {styles.TRAY_SLOT_TAG_BORDER};"))
         top_row.addWidget(lbl_slot)
         layout.addLayout(top_row)
 
@@ -113,13 +125,13 @@ class IntakeLogItemWidget(QFrame):
         bot_row.setContentsMargins(0, 0, 0, 0)
 
         lbl_med = QLabel(medication_name)
-        lbl_med.setStyleSheet("color: #F8FAFC; font-size: 10px; font-weight: bold; border: none;")
+        lbl_med.setStyleSheet(styles.text_qss(styles.TEXT_LIGHT))
         bot_row.addWidget(lbl_med)
 
         bot_row.addStretch()
 
         lbl_status = QLabel("✓ Diminum")
-        lbl_status.setStyleSheet("color: #10B981; font-size: 9px; font-weight: bold; border: none;")
+        lbl_status.setStyleSheet(styles.text_qss(styles.TAKEN_COLOR))
         bot_row.addWidget(lbl_status)
         layout.addLayout(bot_row)
 
@@ -137,13 +149,8 @@ class LansiaTrayWidget(QFrame):
         self.scheduler = scheduler
         self.setAcceptDrops(True)
         self.setFixedWidth(240)
-        self.setStyleSheet("""
-            LansiaTrayWidget {
-                background-color: #0F172A;
-                border: 1px solid #1E293B;
-                border-radius: 14px;
-            }
-        """)
+        self.setObjectName("LansiaTray")
+        self.setStyleSheet(styles.panel_qss("LansiaTray", styles.TRAY_BG, styles.TRAY_BORDER, 14))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -151,22 +158,17 @@ class LansiaTrayWidget(QFrame):
 
         # Title Header
         title_lbl = QLabel("ZONE 3: PATIENT")
-        title_lbl.setStyleSheet("color: #06B6D4; font-size: 11px; font-weight: bold; letter-spacing: 1px;")
+        title_lbl.setStyleSheet(styles.text_qss(styles.TRAY_TITLE, styles.FONT_SIZE_SMALL, extra="letter-spacing: 1px;"))
         layout.addWidget(title_lbl)
 
         sub_lbl = QLabel("PATIENT INTAKE TRAY")
-        sub_lbl.setStyleSheet("color: #F8FAFC; font-size: 13px; font-weight: bold;")
+        sub_lbl.setStyleSheet(styles.text_qss(styles.TEXT_LIGHT, styles.FONT_SIZE_TITLE))
         layout.addWidget(sub_lbl)
 
         # Drop Zone Frame (Tray & Water glass)
         self._tray_dropzone = QFrame()
-        self._tray_dropzone.setStyleSheet("""
-            QFrame {
-                background-color: #1E293B;
-                border: 1px dashed #475569;
-                border-radius: 10px;
-            }
-        """)
+        self._tray_dropzone.setObjectName("TrayDropzone")
+        self._tray_dropzone.setStyleSheet(_DROPZONE_IDLE_QSS)
         tray_layout = QVBoxLayout(self._tray_dropzone)
         tray_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         tray_layout.setContentsMargins(6, 10, 6, 10)
@@ -177,54 +179,30 @@ class LansiaTrayWidget(QFrame):
 
         self._drop_hint = QLabel("DROP SACHET HERE")
         self._drop_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._drop_hint.setStyleSheet("color: #94A3B8; font-size: 9px; font-weight: bold; margin-top: 4px;")
+        self._drop_hint.setStyleSheet(styles.chip_qss(styles.TEXT_LIGHT))
         tray_layout.addWidget(self._drop_hint)
 
         layout.addWidget(self._tray_dropzone)
 
         # Intake Log Header
         log_title = QLabel("Session Intake Log")
-        log_title.setStyleSheet("color: #94A3B8; font-size: 10px; font-weight: bold; margin-top: 4px;")
+        log_title.setStyleSheet(styles.text_qss(styles.TEXT_MUTED, extra="margin-top: 4px;"))
         layout.addWidget(log_title)
 
         # Intake List
         self._log_list = QListWidget()
         self._log_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._log_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self._log_list.setStyleSheet("""
-            QListWidget {
-                background-color: #1E293B;
-                border: 1px solid #334155;
-                border-radius: 6px;
-                padding: 3px;
-                outline: none;
-            }
-            QListWidget::item {
-                background: transparent;
-                border: none;
-                padding: 0px;
-                margin: 2px 0px;
-            }
-        """)
+        self._log_list.setStyleSheet(
+            f"QListWidget {{ background-color: {styles.TRAY_CARD_BG}; border: 1px solid {styles.TRAY_CARD_BORDER};"
+            " border-radius: 6px; padding: 3px; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; margin: 2px 0px; }"
+        )
         layout.addWidget(self._log_list)
 
         btn_clear = QPushButton("Clear Log")
         btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_clear.setStyleSheet("""
-            QPushButton {
-                background-color: #1E293B;
-                color: #94A3B8;
-                border: 1px solid #334155;
-                border-radius: 6px;
-                padding: 5px;
-                font-size: 10px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #334155;
-                color: #F8FAFC;
-            }
-        """)
+        btn_clear.setStyleSheet(styles.button_qss(styles.TRAY_CARD_BG, styles.TEXT_MUTED, styles.TRAY_CARD_BORDER, border=styles.TRAY_CARD_BORDER, hover_fg=styles.TEXT_LIGHT, padding=5, font_px=styles.FONT_SIZE_CAPTION))
         btn_clear.clicked.connect(self._log_list.clear)
         layout.addWidget(btn_clear)
 
@@ -244,26 +222,14 @@ class LansiaTrayWidget(QFrame):
                 data = json.loads(bytes(event.mimeData().data("application/x-pillcare-sachet")).decode("utf-8"))
                 if data.get("source_type") == "compartment":
                     event.acceptProposedAction()
-                    self._tray_dropzone.setStyleSheet("""
-                        QFrame {
-                            background-color: #1E293B;
-                            border: 2px dashed #06B6D4;
-                            border-radius: 10px;
-                        }
-                    """)
+                    self._tray_dropzone.setStyleSheet(_DROPZONE_HOVER_QSS)
                     return
             except Exception:
                 pass
         event.ignore()
 
     def dragLeaveEvent(self, event):
-        self._tray_dropzone.setStyleSheet("""
-            QFrame {
-                background-color: #1E293B;
-                border: 1px dashed #475569;
-                border-radius: 10px;
-            }
-        """)
+        self._tray_dropzone.setStyleSheet(_DROPZONE_IDLE_QSS)
 
 
     def dropEvent(self, event):

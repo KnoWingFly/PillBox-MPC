@@ -88,6 +88,8 @@ async def list_feed(
     offset: int,
     limit: int,
     device_id: UUID | None = None,
+    created_from: datetime | None = None,
+    created_before: datetime | None = None,
 ) -> tuple[list[NotificationItem], int, int]:
     conditions = [Notification.user_id == user.id]
     if elderly_id is not None:
@@ -110,6 +112,12 @@ async def list_feed(
         conditions += [Notification.type.in_(_LATE_MISSED), Notification.is_resolved.is_(False)]
     elif tab == "RESOLVED":
         conditions.append(Notification.is_resolved.is_(True))
+    # Date range (half-open), after `scope`: like the tab it does not change the unread badge.
+    # A range on created_at under user_id: notifications_user_created_idx (user_id, created_at DESC).
+    if created_from is not None:
+        conditions.append(Notification.created_at >= created_from)
+    if created_before is not None:
+        conditions.append(Notification.created_at < created_before)
     # Both counts in one round trip (the app polls this endpoint), as separate scalar subqueries
     # so each can use its own index (unread: index-only on notifications_user_unread_idx) instead
     # of one filtered aggregate reading every notification row the user ever had.

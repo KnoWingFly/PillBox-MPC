@@ -15,9 +15,11 @@ import {
 } from './api';
 import {
   compareFeed,
+  inRange,
   matchesFilter,
   pageFromOffsets,
   positionOf,
+  type DateRange,
   type FeedCursor,
   type FeedPosition,
   type NotificationFilter,
@@ -28,8 +30,11 @@ import type { AppNotification } from './types';
 
 export {
   compareFeed,
+  inRange,
   matchesFilter,
   NOTIFICATION_FILTERS,
+  sameRange,
+  type DateRange,
   type FeedCursor,
   type FeedPosition,
   type NotificationFilter,
@@ -39,6 +44,11 @@ export const NOTIFICATION_PAGE_SIZE = 20;
 
 /** Deleting one ("Hapus", swipe) and "Hapus semua" work in both modes (backend: DELETE /notifications). */
 export const NOTIFICATION_DELETE_SUPPORTED = true;
+/**
+ * Product decision (Dec 2026): delete is hidden in the notification center until retention
+ * (e.g. automatic cleanup after some months) is agreed with the PM. The code paths stay.
+ */
+export const NOTIFICATION_DELETE_VISIBLE = false;
 
 /** Set to true to test the optimistic-delete rollback against the mock. */
 const MOCK_FAIL_DELETES = false;
@@ -62,6 +72,11 @@ export type NotificationPage = {
   unreadCount: number;
   /** Newest notification of any type when known (null = unknown or none). Bounds "Hapus semua". */
   latest: FeedPosition | null;
+  /**
+   * How many notifications match the filter and date range in total, when the server knows it
+   * (null for filters the phone applies itself: count the loaded items once there are no more).
+   */
+  total: number | null;
 };
 
 /** True when `n` is at or after (older than or equal to) `boundary` in feed order. */
@@ -69,17 +84,25 @@ function isAtOrOlder(n: FeedPosition, boundary: FeedPosition): boolean {
   return compareFeed(n, boundary) >= 0;
 }
 
-async function fetchMockPage(filter: NotificationFilter, cursor: FeedCursor | null, limit: number): Promise<NotificationPage> {
+async function fetchMockPage(
+  filter: NotificationFilter,
+  range: DateRange | null,
+  cursor: FeedCursor | null,
+  limit: number,
+): Promise<NotificationPage> {
   await mockDelay();
   if (MOCK_FAIL_PAGES) throw new Error('mock page failure');
   const after = cursor?.position ?? null;
   const all = [...getMockNotifications()].sort(compareFeed);
-  const matching = all.filter((n) => matchesFilter(n, filter) && (!after || compareFeed(n, after) > 0));
+  const matching = all.filter(
+    (n) => matchesFilter(n, filter) && inRange(n, range) && (!after || compareFeed(n, after) > 0),
+  );
   const items = matching.slice(0, limit);
   return {
     items,
     nextCursor: matching.length > limit ? { position: positionOf(items[items.length - 1]), offset: 0 } : null,
     unreadCount: all.filter((n) => !n.read).length,
+    total: all.filter((n) => matchesFilter(n, filter) && inRange(n, range)).length,
     latest: all.length ? positionOf(all[0]) : null,
   };
 }
@@ -92,13 +115,19 @@ async function fetchMockPage(filter: NotificationFilter, cursor: FeedCursor | nu
  * rows plus its elderly's device-less ones), and the unread badge counts that pillbox only.
  * TODO(backend): ON_TIME and SYSTEM tabs and cursor pagination (handoff list).
  */
-async function fetchBackendPage(filter: NotificationFilter, cursor: FeedCursor | null, limit: number): Promise<NotificationPage> {
+async function fetchBackendPage(
+  filter: NotificationFilter,
+  range: DateRange | null,
+  cursor: FeedCursor | null,
+  limit: number,
+): Promise<NotificationPage> {
   const deviceId = activePillboxDeviceId();
-  if (!deviceId) return { items: [], nextCursor: null, unreadCount: 0, latest: null }; // nothing paired yet
+  if (!deviceId) return { items: [], nextCursor: null, unreadCount: 0, latest: null, total: 0 }; // nothing paired yet
   const tab: BackendFeedTab = filter === 'issues' ? 'LATE_MISSED' : 'ALL';
   const serverFiltered = filter === 'all' || filter === 'issues';
   const page = await pageFromOffsets({
-    fetchRaw: (pageNumber, pageSize) => fetchBackendNotifications(tab, pageNumber, pageSize, null, deviceId),
+    // The date range is always applied by the server (created_from / created_before).
+    fetchRaw: (pageNumber, pageSize) => fetchBackendNotifications(tab, pageNumber, pageSize, null, deviceId, range),
     // Exactly one request per page when the server applies the whole filter.
     pageSize: serverFiltered ? limit : BACKEND_SCAN_PAGE,
     limit,
@@ -109,8 +138,10 @@ async function fetchBackendPage(filter: NotificationFilter, cursor: FeedCursor |
     items: page.items,
     nextCursor: page.nextCursor,
     unreadCount: page.unreadCount,
-    // The first page of the ALL tab starts with this pillbox's newest notification of any type.
-    latest: tab === 'ALL' && !cursor && page.items[0] ? positionOf(page.items[0]) : null,
+    total: serverFiltered ? page.serverTotal : null,
+    // The first page of the ALL tab starts with this pillbox's newest notification of any type
+    // (not with a date range: then it is only the newest one inside the range).
+    latest: tab === 'ALL' && !range && !cursor && page.items[0] ? positionOf(page.items[0]) : null,
   };
 }
 
@@ -119,14 +150,17 @@ async function fetchBackendPage(filter: NotificationFilter, cursor: FeedCursor |
  */
 export function fetchNotificationPage({
   filter,
+  range = null,
   cursor,
   limit = NOTIFICATION_PAGE_SIZE,
 }: {
   filter: NotificationFilter;
+  /** "Rentang Tanggal"; null = all dates. */
+  range?: DateRange | null;
   cursor: FeedCursor | null;
   limit?: number;
 }): Promise<NotificationPage> {
-  return USE_MOCK ? fetchMockPage(filter, cursor, limit) : fetchBackendPage(filter, cursor, limit);
+  return USE_MOCK ? fetchMockPage(filter, range, cursor, limit) : fetchBackendPage(filter, range, cursor, limit);
 }
 
 /**

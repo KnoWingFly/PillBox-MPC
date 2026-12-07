@@ -104,10 +104,24 @@ export const AppConfig = {
   /** Account password length; keep equal to the auth server's rule in src/server/schemas.ts. */
   passwordMinLength: 8,
   passwordMaxLength: 72,
+  /** Caregiver full name; keep equal to the auth server's rule in src/server/schemas.ts. */
+  accountNameMaxLength: 100,
+  /** "Kelola Akun Google" opens this page (the caregiver's Google account, managed by Google). */
+  googleAccountUrl: process.env.EXPO_PUBLIC_GOOGLE_ACCOUNT_URL || 'https://myaccount.google.com/',
+  /**
+   * Timezones offered when one is picked by hand (pillbox, caregiver profile): Indonesia's three.
+   * A saved timezone outside this list is shown as an extra choice, never dropped.
+   */
+  timezoneOptions: ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'],
   /** Startup takes longer than this (ms) = the loading screen explains it is waiting for the server. */
   slowLoadingHintMs: intFromEnv(process.env.EXPO_PUBLIC_SLOW_LOADING_HINT_MS, 3_000, 0),
   /** Show developer shortcuts (e.g. "replay onboarding" on the sign-in screen). Dev builds only. */
   showDebugTools: __DEV__,
+  /**
+   * UI preview (dev builds only): skips sign-in and opens the dashboard with a fake caregiver, for
+   * working on screens without a database. Leave PILLBOX_API_URL empty so the dashboard uses mock data.
+   */
+  uiPreview: __DEV__ && process.env.EXPO_PUBLIC_UI_PREVIEW === 'true',
 
   /** true = log "[perf]" timing lines (see src/lib/perf.ts). */
   perfTimingLogs: process.env.EXPO_PUBLIC_PERF_TIMING_LOGS === 'true',

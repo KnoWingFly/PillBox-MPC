@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { AppConfig } from '@/config';
 import { Strings } from '@/constants/strings';
+import { useHasHydrated } from '@/hooks/use-has-hydrated';
 import * as tokens from '@/theme/tokens';
 
 import { Icon } from '../pillbox/ui';
@@ -14,6 +15,8 @@ import { Icon } from '../pillbox/ui';
  */
 export function AppLoading() {
   const [slow, setSlow] = useState(false);
+  // The icon font is not loaded on the server, so the icon renders empty there; defer it.
+  const hasHydrated = useHasHydrated();
 
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), AppConfig.slowLoadingHintMs);
@@ -27,7 +30,7 @@ export function AppLoading() {
       accessibilityLabel={Strings.brand.loading}
       accessibilityState={{ busy: true }}>
       <View className="h-16 w-16 items-center justify-center rounded-full bg-primary">
-        <Icon name="medkit" size={32} color={tokens.colors.surface.DEFAULT} />
+        {hasHydrated && <Icon name="medkit" size={32} color={tokens.colors.surface.DEFAULT} />}
       </View>
       <Text className="text-title font-bold text-ink">{Strings.brand.name}</Text>
       <ActivityIndicator size="large" color={tokens.colors.primary.DEFAULT} />

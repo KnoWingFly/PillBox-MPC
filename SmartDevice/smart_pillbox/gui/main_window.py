@@ -26,7 +26,8 @@ from smart_pillbox.core import sync
 from smart_pillbox.core.sync import HeartbeatResult
 from smart_pillbox.core.ws_client import DeviceSocket
 from smart_pillbox.db.database import Database, backup_corrupt_database
-from smart_pillbox.gui.compartment_widget import CompartmentWidget, locked_message
+from smart_pillbox.gui.compartment_widget import CompartmentWidget, locked_message, slot_code
+from smart_pillbox.gui.device_shell import CONTENT_MARGINS as SHELL_CONTENT_MARGINS, DeviceShell
 from smart_pillbox.gui.lcd_widget import (
     REFILL_BANNER, STATUS_DOSE, STATUS_EMPTY, STATUS_IDLE, STATUS_MAINTENANCE, LcdDisplay,
 )
@@ -47,6 +48,13 @@ _KEY_REJECTED = "Kunci perangkat ditolak server: daftarkan ulang perangkat."
 _SERVER_UNREACHABLE = "Server tidak terjangkau: event disimpan di perangkat."
 _NOT_REGISTERED = "Belum terdaftar ke server: tekan 'Daftarkan Perangkat'."
 _OFFLINE = "Offline - Events buffered locally."
+# OLED middle line: slot codes (A1-B4) as printed on the shell.
+_LCD_TAKE = "AMBIL {code} · {time} {tz}"
+_LCD_EMPTY = "KOSONG {code} · {time} {tz}"
+_LCD_NEXT = "BERIKUTNYA {code} · {time} {tz}"
+_LCD_NO_NEXT = "BERIKUTNYA --:-- {tz}"
+_LCD_ALL_DONE = "SEMUA DOSIS SELESAI"
+_LCD_RINGING = "BERBUNYI · {code}"
 # Status bar text after a sync, by heartbeat result (OK is built from the synced count).
 _SYNC_MESSAGES = {
     HeartbeatResult.NOT_REGISTERED: _NOT_REGISTERED,
@@ -312,16 +320,9 @@ class MainWindow(QMainWindow):
         zones_layout.addWidget(self.caregiver_tray)
 
         # Zone 2: Physical Device Chassis (Center)
-        self.chassis = QFrame(self)
-        self.chassis.setStyleSheet(f"""
-            QFrame {{
-                background-color: {styles.CHASSIS_BG};
-                border-radius: 16px;
-                border: 1px solid {styles.CHASSIS_BORDER};
-            }}
-        """)
+        self.chassis = DeviceShell(self)
         chassis_layout = QVBoxLayout(self.chassis)
-        chassis_layout.setContentsMargins(20, 16, 20, 20)
+        chassis_layout.setContentsMargins(*SHELL_CONTENT_MARGINS)
         chassis_layout.setSpacing(12)
 
         # Top section of chassis: Centered OLED Display
@@ -362,10 +363,13 @@ class MainWindow(QMainWindow):
 
         # -- Bottom Section: Developer Lab Workbench --
         lab_panel = QFrame(self)
+        lab_panel.setObjectName("LabPanel")
         lab_panel.setFixedHeight(120)
+        # Scoped by objectName: a bare QFrame rule would also box every QLabel (QLabel is a QFrame).
         lab_panel.setStyleSheet(f"""
-            QFrame {{ background-color: {styles.CHASSIS_BG}; border: 1px solid {styles.CHASSIS_BORDER}; border-radius: 8px; }}
-            QLabel, QGroupBox {{ color: {styles.TEXT_LIGHT}; }}
+            #LabPanel {{ background-color: {styles.CHASSIS_BG}; border: 1px solid {styles.CHASSIS_BORDER}; border-radius: 8px; }}
+            QLabel {{ color: {styles.TEXT_LIGHT}; background: transparent; border: none; }}
+            QGroupBox {{ color: {styles.TEXT_LIGHT}; }}
             QPushButton {{ background-color: {styles.BUTTON_BG}; color: {styles.BUTTON_TEXT}; padding: 6px; border-radius: 4px; font-size: 11px; border: none; }}
             QPushButton:hover {{ background-color: {styles.BUTTON_HOVER_BG}; }}
             QGroupBox {{ font-size: 11px; font-weight: bold; border: 1px solid {styles.CHASSIS_BORDER}; border-radius: 4px; margin-top: 10px; }}
@@ -978,11 +982,12 @@ class MainWindow(QMainWindow):
             ringing_slots.add(self._alarm_slot)
         for widget in self._widgets.values():
             widget.set_ringing(widget.compartment.slot_number in ringing_slots)
+        self.chassis.set_ringing(scheduled or app_alarm)
         if app_alarm:
             where = f"SLOT {self._alarm_slot}" if self._alarm_slot else "SEMUA"
             self._lcd.set_sound(f"ALARM APLIKASI · {where}")
         elif scheduled:
-            self._lcd.set_sound(f"BERBUNYI · SLOT {active.slot_number}")
+            self._lcd.set_sound(_LCD_RINGING.format(code=slot_code(active.slot_number)))
         else:
             self._lcd.set_sound(None)
 
@@ -1006,6 +1011,7 @@ class MainWindow(QMainWindow):
         self._btn_wifi.setText("Wi-Fi: Online" if self._is_online else "Wi-Fi: Offline")
         background = styles.WIFI_ONLINE_BG if self._is_online else styles.WIFI_OFFLINE_BG
         self._btn_wifi.setStyleSheet(f"background-color: {background}; color: {styles.BUTTON_TEXT}; font-weight: bold;")
+        self.chassis.set_online(self._is_online)
         self._refresh_lcd()
         self._refresh_socket()
         self._link_state = HeartbeatResult.OFFLINE if not self._is_online else None
@@ -1063,20 +1069,20 @@ class MainWindow(QMainWindow):
             if active_c:
                 if active_c.stock_count == 0:
                     status = STATUS_EMPTY
-                    next_dose = f"KOSONG: [Slot {active_c.slot_number}] {active_c.schedule_time} {tz}"
+                    next_dose = _LCD_EMPTY.format(code=slot_code(active_c.slot_number), time=active_c.schedule_time, tz=tz)
                 else:
                     status = STATUS_DOSE
-                    next_dose = f"AMBIL: [Slot {active_c.slot_number}] {active_c.schedule_time} {tz}"
+                    next_dose = _LCD_TAKE.format(code=slot_code(active_c.slot_number), time=active_c.schedule_time, tz=tz)
             else:
                 status = STATUS_IDLE
-                next_dose = f"NEXT: --:-- {tz}"
+                next_dose = _LCD_NO_NEXT.format(tz=tz)
         else:
             status = STATUS_IDLE
             next_c = self.scheduler.get_next_dose()
             if next_c:
-                next_dose = f"NEXT: [Slot {next_c.slot_number}] {next_c.schedule_time} {tz}"
+                next_dose = _LCD_NEXT.format(code=slot_code(next_c.slot_number), time=next_c.schedule_time, tz=tz)
             else:
-                next_dose = "NEXT: --:-- (SEMUA SELESAI)"
+                next_dose = _LCD_ALL_DONE
 
         self._lcd.update_display(
             time_str=time_str,

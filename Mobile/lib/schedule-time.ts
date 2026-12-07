@@ -70,6 +70,12 @@ export function timezoneLabel(tz: string = scheduleTz): string {
   }
 }
 
+/** Timezones to pick from by hand: AppConfig.timezoneOptions, plus `current` when it is another one. */
+export function timezoneChoices(current: string): string[] {
+  const options: string[] = [...AppConfig.timezoneOptions];
+  return options.includes(current) ? options : [...options, current];
+}
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export type ZonedParts = {
@@ -113,6 +119,21 @@ export function scheduleParts(ms: number, tz: string = scheduleTz): ZonedParts {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Correction passes for `scheduleDayStart`: the second settles a DST change near midnight. */
+const OFFSET_PASSES = 2;
+
+/** Epoch ms of 00:00 on `year`-`month`-`day` on the pillbox's wall clock. */
+export function scheduleDayStart(year: number, month: number, day: number, tz: string = scheduleTz): number {
+  const wall = Date.UTC(year, month - 1, day);
+  let guess = wall;
+  for (let pass = 0; pass < OFFSET_PASSES; pass++) {
+    const p = scheduleParts(guess, tz);
+    const shownAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    guess = wall - (shownAsUtc - guess);
+  }
+  return guess;
+}
 
 /** "YYYY-MM-DD" of `ms` on the pillbox's wall clock. */
 export function scheduleDateKey(ms: number): string {

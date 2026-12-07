@@ -19,7 +19,18 @@ function limit(max: string | undefined, maxDefault: number, windowMinutes: strin
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
+/** Set by Vercel on its own network; a client cannot forge it there (Vercel overwrites it). */
+const VERCEL_CLIENT_IP_HEADER = 'x-vercel-forwarded-for';
+
 export const serverConfig = {
+  /**
+   * Header that carries the caller's IP, set by the platform or proxy in front of this server and
+   * never passed through from the client. Unset: Vercel's header on Vercel, otherwise none, and
+   * per-IP limits are skipped (per-email limits still apply). Behind your own proxy set it to the
+   * header that proxy overwrites (for example x-real-ip). Audit S4.
+   */
+  clientIpHeader:
+    process.env.CLIENT_IP_HEADER?.trim().toLowerCase() || (process.env.VERCEL ? VERCEL_CLIENT_IP_HEADER : null),
   /**
    * A session (refresh-token family) ends this long after sign-in, however often it is refreshed:
    * rotation keeps the first token's expiry (Mobile/BACKEND_HANDOFF.md item 9).
@@ -40,6 +51,13 @@ export const serverConfig = {
   emailSendTimeoutMs: intFromEnv(process.env.EMAIL_SEND_TIMEOUT_MS, 10_000, 1_000),
   /** Seconds suggested in Retry-After when the database is unavailable. */
   dbUnavailableRetryAfterSeconds: 5,
+  /**
+   * Prisma interactive transactions (refresh rotation, sign-up): how long to wait for a pooled
+   * connection, and how long the transaction may run. Prisma's defaults (2 s / 5 s) are too short
+   * for a cold connection to a far Supabase region, where opening one alone takes ~3 s.
+   */
+  dbTransactionMaxWaitMs: intFromEnv(process.env.DB_TRANSACTION_MAX_WAIT_MS, 10_000, 1_000),
+  dbTransactionTimeoutMs: intFromEnv(process.env.DB_TRANSACTION_TIMEOUT_MS, 15_000, 1_000),
 
   limits: {
     loginPerEmail: limit(process.env.RATE_LOGIN_PER_EMAIL, 10, process.env.RATE_LOGIN_WINDOW_MINUTES, 15),

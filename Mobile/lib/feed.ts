@@ -33,6 +33,21 @@ export function matchesFilter(n: AppNotification, filter: NotificationFilter): b
   }
 }
 
+/**
+ * "Rentang Tanggal": half-open [from, before) in epoch ms, sent as GET /notifications
+ * created_from / created_before. The UI computes the day boundaries in the pillbox's timezone.
+ * null = all dates.
+ */
+export type DateRange = { from: number; before: number };
+
+export function inRange(n: { createdAt: number }, range: DateRange | null): boolean {
+  return !range || (n.createdAt >= range.from && n.createdAt < range.before);
+}
+
+export function sameRange(a: DateRange | null, b: DateRange | null): boolean {
+  return a === b || (!!a && !!b && a.from === b.from && a.before === b.before);
+}
+
 /** Feed order: createdAt desc, then id desc. Negative when `a` comes first. */
 export function compareFeed(a: FeedPosition, b: FeedPosition): number {
   if (a.createdAt !== b.createdAt) return b.createdAt - a.createdAt;
@@ -64,16 +79,25 @@ export async function pageFromOffsets({
   limit: number;
   cursor: FeedCursor | null;
   match?: (n: AppNotification) => boolean;
-}): Promise<{ items: AppNotification[]; nextCursor: FeedCursor | null; unreadCount: number; first: AppNotification | null }> {
+}): Promise<{
+  items: AppNotification[];
+  nextCursor: FeedCursor | null;
+  unreadCount: number;
+  first: AppNotification | null;
+  /** Rows of the server query (all pages); equals the filter's count only without `match`. */
+  serverTotal: number;
+}> {
   let offset = cursor?.offset ?? 0;
   const items: AppNotification[] = [];
   let unreadCount = 0;
   let first: AppNotification | null = null;
   let total = Infinity;
+  let serverTotal = 0;
   while (offset < total && items.length < limit) {
     const raw = await fetchRaw(offset / pageSize + 1, pageSize);
     if (offset === 0) first = raw.items[0] ?? null;
     total = raw.total;
+    serverTotal = raw.total;
     unreadCount = raw.unreadCount;
     offset += pageSize;
     items.push(...(match ? raw.items.filter(match) : raw.items));
@@ -84,5 +108,6 @@ export async function pageFromOffsets({
     nextCursor: offset < total ? { position: items.length ? positionOf(items[items.length - 1]) : null, offset } : null,
     unreadCount,
     first,
+    serverTotal,
   };
 }

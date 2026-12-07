@@ -1,4 +1,5 @@
-// Elderly profile service (FastAPI backend, /api/v1/elderly). The caller becomes OWNER.
+// Elderly profile service (FastAPI backend, /api/v1/elderly). The creator becomes OWNER; OWNER and
+// ADMIN edit a profile, only the OWNER deletes it.
 import { AppConfig } from '@/config';
 import { Strings } from '@/constants/strings';
 
@@ -24,6 +25,10 @@ export type ElderlyProfile = {
   id: string;
   full_name: string;
   nickname: string | null;
+  birth_date: string | null; // YYYY-MM-DD
+  gender: Gender | null;
+  contact_phone: string | null; // E.164
+  notes: string | null;
   my_role: PillboxRole;
   devices: { id: string; device_nickname: string | null; connectivity: 'ONLINE' | 'OFFLINE' }[];
   caregiver_count: number;
@@ -43,12 +48,17 @@ export async function listMyElderly(): Promise<ElderlySummary[]> {
 
 export type Gender = 'FEMALE' | 'MALE';
 
-/** POST /elderly body (ElderlyIn). Only full_name is required by the backend. */
+/**
+ * POST and PUT /elderly body (ElderlyIn). Only full_name is required by the backend. PUT replaces the
+ * whole profile: a field left out is cleared, so an edit sends nickname and notes back unchanged.
+ */
 export type ElderlyIn = {
   full_name: string;
+  nickname?: string | null;
   birth_date?: string | null; // YYYY-MM-DD
   gender?: Gender | null;
   contact_phone?: string | null; // E.164, e.g. +6281234567890
+  notes?: string | null;
 };
 
 /** POST /elderly 201 response (ElderlyCreated). */
@@ -68,6 +78,41 @@ export type ElderlyCreated = {
 export async function createElderly(body: ElderlyIn): Promise<ElderlyCreated> {
   requireBackend();
   return backend<ElderlyCreated>('/elderly', 'POST', body);
+}
+
+// --- edits ------------------------------------------------------------------------
+// The dashboard (pillbox list, elderly card) lives on another screen than the profile editor, so
+// it subscribes here and reloads after a profile was edited or deleted.
+
+const changeListeners = new Set<() => void>();
+
+export function subscribeToElderlyChanges(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+function elderlyChanged(): void {
+  changeListeners.forEach((listener) => listener());
+}
+
+/** PUT /elderly/{id}: replaces the whole profile (same body as POST). OWNER / ADMIN. */
+export async function updateElderly(elderlyId: string, body: ElderlyIn): Promise<ElderlyProfile> {
+  requireBackend();
+  const saved = await backend<ElderlyProfile>(`/elderly/${elderlyId}`, 'PUT', body);
+  elderlyChanged();
+  return saved;
+}
+
+/**
+ * DELETE /elderly/{id} (OWNER): soft-deletes the profile and unpairs every pillbox of it, so its
+ * schedules and pending doses go too and every caregiver loses access.
+ */
+export async function deleteElderly(elderlyId: string): Promise<void> {
+  requireBackend();
+  await backend(`/elderly/${elderlyId}`, 'DELETE');
+  elderlyChanged();
 }
 
 const BODY_PREFIX = 'body.';

@@ -11,6 +11,7 @@ import { usePolling } from '@/hooks/use-polling';
 import * as api from '@root/lib/api';
 import * as devices from '@root/lib/devices';
 import type { Pillbox } from '@root/lib/devices';
+import { subscribeToElderlyChanges } from '@root/lib/elderly';
 
 type DevicesValue = {
   /** Visible pillboxes (hidden ones excluded); null until the first load finishes. */
@@ -20,8 +21,10 @@ type DevicesValue = {
   /** Every pillbox on the account, hidden included (duplicate checks). */
   all: Pillbox[];
   active: Pillbox | null;
-  /** The first load failed and there is nothing to show. */
+  /** The first load failed and there is nothing to show (no list saved on this phone either). */
   loadError: boolean;
+  /** The server could not be reached on start-up: the list is the one last saved on this phone. */
+  stale: boolean;
   refresh: () => Promise<void>;
   select: (id: string) => void;
   /** After pairing or joining: reloads the list and makes the new pillbox active. */
@@ -59,6 +62,7 @@ export function DevicesProvider({ children }: PropsWithChildren) {
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [stale, setStale] = useState(false);
 
   // Latest values for async callbacks (rollbacks must restore what was there, not a stale render).
   const stateRef = useRef({ all, hiddenIds, activeId });
@@ -94,8 +98,11 @@ export function DevicesProvider({ children }: PropsWithChildren) {
     [userId],
   );
 
+  /** Applies a list. `fromServer` false = the copy saved on this phone (server unreachable). */
   const applyList = useCallback(
-    (list: Pillbox[], preferred: string | null) => {
+    (list: Pillbox[], preferred: string | null, fromServer = true) => {
+      if (fromServer) void devices.saveLastKnownPillboxes(userId, list);
+      setStale(!fromServer);
       const hidden = list.filter((p) => p.muted).map((p) => p.id);
       const visible = list.filter((p) => !p.muted);
       const current = visible.find((p) => p.id === preferred);
@@ -106,7 +113,7 @@ export function DevicesProvider({ children }: PropsWithChildren) {
       setAll(list);
       setHiddenIds(hidden);
     },
-    [applyActive],
+    [applyActive, userId],
   );
 
   const refresh = useCallback(async () => {
@@ -143,7 +150,12 @@ export function DevicesProvider({ children }: PropsWithChildren) {
         setLoadError(false);
         applyList(list, saved);
       } catch {
-        if (!cancelled) setLoadError(true);
+        // Server unreachable: open with the list saved on this phone; the list poll replaces it
+        // as soon as the server answers. Nothing saved yet: the caller shows a retry screen.
+        const lastKnown = await devices.loadLastKnownPillboxes(userId);
+        if (cancelled) return;
+        if (lastKnown) applyList(lastKnown, saved, false);
+        else setLoadError(true);
       }
     })();
     return () => {
@@ -156,6 +168,10 @@ export function DevicesProvider({ children }: PropsWithChildren) {
 
   // A role change (invited, removed, access changed) arrives as a push: reload at once.
   useEffect(() => api.subscribeToRoleChanges(() => void refresh()), [refresh]);
+
+  // A profile edited or deleted on its own screen: names change, and deleting a profile unpairs its
+  // pillboxes (the active one may be gone).
+  useEffect(() => subscribeToElderlyChanges(() => void refresh()), [refresh]);
 
   const select = useCallback(
     (id: string) => {
@@ -288,6 +304,7 @@ export function DevicesProvider({ children }: PropsWithChildren) {
       all: list,
       active: list.find((p) => p.id === activeId && !hiddenIds.includes(p.id)) ?? null,
       loadError,
+      stale,
       refresh,
       select,
       added,
@@ -296,7 +313,7 @@ export function DevicesProvider({ children }: PropsWithChildren) {
       hide,
       unhideAll,
     };
-  }, [all, hiddenIds, activeId, loadError, refresh, select, added, rename, remove, hide, unhideAll]);
+  }, [all, hiddenIds, activeId, loadError, stale, refresh, select, added, rename, remove, hide, unhideAll]);
 
   return <DevicesContext.Provider value={value}>{children}</DevicesContext.Provider>;
 }

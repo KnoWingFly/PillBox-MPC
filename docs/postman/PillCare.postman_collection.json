@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "PillCare API",
-    "description": "# PillCare API\n\nPillCare adalah sistem kotak obat pintar untuk lansia. Pillbox mengingatkan dan mencatat pengambilan obat; backend\nmenilai kepatuhan dan mengirim notifikasi ke keluarga (caregiver). Koleksi ini adalah **referensi lengkap** seluruh\nendpoint HTTP: 56 operasi backend FastAPI dan 14 operasi server auth.\n\n> Dibangkitkan dari skema OpenAPI kode backend pada commit `40ca705` (2026-10-18). Jangan mengedit koleksi secara\n> manual; jalankan `docs/postman/build_postman.py` setelah API berubah.\n\n## Mulai dalam 3 langkah\n\n1. Pilih environment **PillCare · Local**, lalu isi `email` dan `password` akun caregiver.\n2. Jalankan **Authentication › Log in**. Token tersimpan otomatis.\n3. Jalankan **Devices › List devices** untuk respons `200 OK` pertama.\n\n## Server\n\n| Variabel | Bawaan | Isi |\n|---|---|---|\n| `base_url` | `http://localhost:8000` | Backend FastAPI. Endpoint domain berada di `/api/v1`; `/health` di root. Dokumentasi interaktif: `/docs` |\n| `auth_base_url` | `http://localhost:8081` | Server auth (Expo API routes): `/api/auth/*`, `/api/setting*` |\n\n## Autentikasi\n\n| Skema | Header | Dipakai oleh | Cara mendapatkan |\n|---|---|---|---|\n| Bearer JWT | `Authorization: Bearer <access_token>` | Aplikasi caregiver | *Log in* / *Register*. Berlaku 15 menit; perbarui dengan *Refresh access token* |\n| Device key | `X-Device-Key: <secret>` | Pillbox (folder *Device Protocol*) | Dikembalikan sekali oleh *Provision device* |\n| Provisioning token | `X-Provisioning-Token: <token>` | Tahap produksi (folder *Provisioning*) | Konfigurasi server (`PROVISIONING_TOKEN`) |\n\nOtorisasi koleksi diatur ke Bearer `{{access_token}}` dan diwarisi semua request, kecuali folder *Device Protocol*,\n*Provisioning*, dan endpoint publik.\n\n## Konvensi\n\n- **Format:** JSON (UTF-8). Waktu ISO 8601; server mengembalikan UTC (`…Z`). Jam jadwal `HH:MM` dalam zona waktu perangkat\n  (bawaan `Asia/Jakarta`). Hari dalam minggu ISO: 1 = Senin … 7 = Minggu.\n- **ID:** UUID. Perangkat juga memiliki kode publik `PB-XXXXXXXX`.\n- **Metode:** `GET` membaca, `POST` membuat atau menjalankan aksi, `PUT` mengubah (umumnya sebagian; *Replace elderly\n  profile* dan *Replace notification preferences* mengganti penuh), `DELETE` menghapus. Lansia dan jadwal memakai *soft delete*.\n- **Paginasi:** `?page=&limit=` (bawaan 20, maksimal 100) dengan respons `{\"data\", \"page\", \"limit\", \"total\"}`.\n- **Idempotensi:** telemetri per `event_id`; token push per nilai token; notifikasi satu per insiden per caregiver.\n- **Cache kondisional:** *Get configuration* dengan `since_version` menjawab `304 Not Modified` bila tidak ada versi baru.\n\n## Format error\n\nSemua error memakai bentuk yang sama:\n\n```json\n{\"error\": {\"code\": \"VALIDATION_ERROR\", \"message\": \"Request validation failed\",\n           \"details\": [{\"path\": \"body.slot_number\", \"message\": \"Input should be less than or equal to 8\"}]}}\n```\n\n`details` hanya ada bila relevan (mis. validasi). Klien sebaiknya bergantung pada `code`; teks `message` dapat berubah.\n\n| Status | Arti |\n|---|---|\n| 400 | Permintaan tidak dapat diproses (mis. OTP salah) |\n| 401 | Kredensial tidak ada atau salah |\n| 403 | Anggota lansia, tetapi peran tidak cukup |\n| 404 | Tidak ditemukan, **atau** Anda bukan anggota lansia terkait |\n| 409 | Konflik aturan bisnis (mis. jadwal bertumpuk) |\n| 413 | Batch telemetri terlalu besar |\n| 422 | Validasi gagal; `details` berisi `path` dan `message` per field |\n| 429 | Terlalu banyak percobaan PIN |\n| 502 / 504 | Perangkat terputus / tidak mengirim ack perintah |\n| 503 | Database tidak tersedia |\n\nSetiap request menyertakan contoh respons sukses dan error. Contoh dibangkitkan dari skema dan berisi data fiktif.\n\n## Alur umum\n\n1. **Akun:** *Register caregiver account* atau *Log in*.\n2. **Lansia:** *Create elderly profile*.\n3. **Pairing:** *Resolve device QR code* → *Pair device* (atau *Join device with PIN*).\n4. **Jadwal:** *Save slot schedules (batch)* → perangkat menarik konfigurasi (*Device Protocol*).\n5. **Pemantauan:** *Get device status*, *List notifications*, *Get daily dose log*, *Get adherence calendar*.\n6. **Tindak lanjut dosis terlewat:** *Re-open compartment for missed dose* atau *Confirm missed dose as taken*, lalu *Resolve notification*.\n\n## Kanal real-time (WebSocket)\n\nFormat koleksi v2.1 tidak dapat memuat request WebSocket, jadi kedua kanal didokumentasikan di sini.\n\n| Endpoint | Arah | Autentikasi | Pesan |\n|---|---|---|---|\n| `ws://localhost:8000/ws/device/{device_code}` | server ↔ pillbox | Header `X-Device-Key` | Server → `welcome` (waktu, zona), `command` (`trigger_alarm`, `schedule_updated`, `refill_mode`, `time_sync`); pillbox → `ack` dalam 10 detik |\n| `ws://localhost:8000/ws/app` | server → aplikasi | Pesan pertama `{\"type\": \"auth\", \"token\": \"<access_token>\"}` dalam 10 detik | Server → `ready`, `notifications`, `device`, `pong`; aplikasi → `ping`, `resubscribe` |\n\n## Batasan yang diketahui\n\n- Backend menyimpan koneksi WebSocket dan penghitung PIN di memori; jalankan dengan satu worker.\n- Pengiriman push notification ke sistem operasi ponsel belum diimplementasikan; notifikasi tersedia lewat feed dan `/ws/app`.\n",
+    "description": "# PillCare API\n\nPillCare adalah sistem kotak obat pintar untuk lansia. Pillbox mengingatkan dan mencatat pengambilan obat; backend\nmenilai kepatuhan dan mengirim notifikasi ke keluarga (caregiver). Koleksi ini adalah **referensi lengkap** seluruh\nendpoint HTTP: 65 operasi backend FastAPI dan 14 operasi server auth.\n\n> Dibangkitkan dari skema OpenAPI kode backend pada commit `40ca705` (2026-10-18). Jangan mengedit koleksi secara\n> manual; jalankan `docs/postman/build_postman.py` setelah API berubah.\n\n## Mulai dalam 3 langkah\n\n1. Pilih environment **PillCare · Local**, lalu isi `email` dan `password` akun caregiver.\n2. Jalankan **Authentication › Log in**. Token tersimpan otomatis.\n3. Jalankan **Devices › List devices** untuk respons `200 OK` pertama.\n\n## Server\n\n| Variabel | Bawaan | Isi |\n|---|---|---|\n| `base_url` | `http://localhost:8000` | Backend FastAPI. Endpoint domain berada di `/api/v1`; `/health` di root. Dokumentasi interaktif: `/docs` |\n| `auth_base_url` | `http://localhost:8081` | Server auth (Expo API routes): `/api/auth/*`, `/api/setting*` |\n\n## Autentikasi\n\n| Skema | Header | Dipakai oleh | Cara mendapatkan |\n|---|---|---|---|\n| Bearer JWT | `Authorization: Bearer <access_token>` | Aplikasi caregiver | *Log in* / *Register*. Berlaku 15 menit; perbarui dengan *Refresh access token* |\n| Device key | `X-Device-Key: <secret>` | Pillbox (folder *Device Protocol*) | Dikembalikan sekali oleh *Provision device* |\n| Provisioning token | `X-Provisioning-Token: <token>` | Tahap produksi (folder *Provisioning*) | Konfigurasi server (`PROVISIONING_TOKEN`) |\n\nOtorisasi koleksi diatur ke Bearer `{{access_token}}` dan diwarisi semua request, kecuali folder *Device Protocol*,\n*Provisioning*, dan endpoint publik.\n\n## Konvensi\n\n- **Format:** JSON (UTF-8). Waktu ISO 8601; server mengembalikan UTC (`…Z`). Jam jadwal `HH:MM` dalam zona waktu perangkat\n  (bawaan `Asia/Jakarta`). Hari dalam minggu ISO: 1 = Senin … 7 = Minggu.\n- **ID:** UUID. Perangkat juga memiliki kode publik `PB-XXXXXXXX`.\n- **Metode:** `GET` membaca, `POST` membuat atau menjalankan aksi, `PUT` mengubah (umumnya sebagian; *Replace elderly\n  profile* dan *Replace notification preferences* mengganti penuh), `DELETE` menghapus. Lansia dan jadwal memakai *soft delete*.\n- **Paginasi:** `?page=&limit=` (bawaan 20, maksimal 100) dengan respons `{\"data\", \"page\", \"limit\", \"total\"}`.\n- **Idempotensi:** telemetri per `event_id`; token push per nilai token; notifikasi satu per insiden per caregiver.\n- **Cache kondisional:** *Get configuration* dengan `since_version` menjawab `304 Not Modified` bila tidak ada versi baru.\n\n## Format error\n\nSemua error memakai bentuk yang sama:\n\n```json\n{\"error\": {\"code\": \"VALIDATION_ERROR\", \"message\": \"Request validation failed\",\n           \"details\": [{\"path\": \"body.slot_number\", \"message\": \"Input should be less than or equal to 8\"}]}}\n```\n\n`details` hanya ada bila relevan (mis. validasi). Klien sebaiknya bergantung pada `code`; teks `message` dapat berubah.\n\n| Status | Arti |\n|---|---|\n| 400 | Permintaan tidak dapat diproses (mis. OTP salah) |\n| 401 | Kredensial tidak ada atau salah |\n| 403 | Anggota lansia, tetapi peran tidak cukup |\n| 404 | Tidak ditemukan, **atau** Anda bukan anggota lansia terkait |\n| 409 | Konflik aturan bisnis (mis. jadwal bertumpuk) |\n| 413 | Batch telemetri terlalu besar |\n| 422 | Validasi gagal; `details` berisi `path` dan `message` per field |\n| 429 | Terlalu banyak percobaan PIN |\n| 502 / 504 | Perangkat terputus / tidak mengirim ack perintah |\n| 503 | Database tidak tersedia |\n\nSetiap request menyertakan contoh respons sukses dan error. Contoh dibangkitkan dari skema dan berisi data fiktif.\n\n## Alur umum\n\n1. **Akun:** *Register caregiver account* atau *Log in*.\n2. **Lansia:** *Create elderly profile*.\n3. **Pairing:** *Resolve device QR code* → *Pair device* (atau *Join device with PIN*).\n4. **Jadwal:** *Save slot schedules (batch)* → perangkat menarik konfigurasi (*Device Protocol*).\n5. **Pemantauan:** *Get device status*, *List notifications*, *Get daily dose log*, *Get adherence calendar*.\n6. **Tindak lanjut dosis terlewat:** *Re-open compartment for missed dose* atau *Confirm missed dose as taken*, lalu *Resolve notification*.\n\n## Kanal real-time (WebSocket)\n\nFormat koleksi v2.1 tidak dapat memuat request WebSocket, jadi kedua kanal didokumentasikan di sini.\n\n| Endpoint | Arah | Autentikasi | Pesan |\n|---|---|---|---|\n| `ws://localhost:8000/ws/device/{device_code}` | server ↔ pillbox | Header `X-Device-Key` | Server → `welcome` (waktu, zona), `command` (`trigger_alarm`, `schedule_updated`, `refill_mode`, `time_sync`); pillbox → `ack` dalam 10 detik |\n| `ws://localhost:8000/ws/app` | server → aplikasi | Pesan pertama `{\"type\": \"auth\", \"token\": \"<access_token>\"}` dalam 10 detik | Server → `ready`, `notifications`, `device`, `pong`; aplikasi → `ping`, `resubscribe` |\n\n## Batasan yang diketahui\n\n- Backend menyimpan koneksi WebSocket dan penghitung PIN di memori; jalankan dengan satu worker.\n- Pengiriman push notification ke sistem operasi ponsel belum diimplementasikan; notifikasi tersedia lewat feed dan `/ws/app`.\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": "0.1.0+40ca705"
   },
@@ -105,6 +105,14 @@
       "key": "journal_month",
       "value": "2026-10",
       "description": "Bulan untuk kalender kepatuhan (YYYY-MM)."
+    },
+    {
+      "key": "invitation_id",
+      "value": ""
+    },
+    {
+      "key": "invitation_code",
+      "value": ""
     }
   ],
   "item": [
@@ -327,13 +335,13 @@
                 "login"
               ]
             },
-            "description": "Login dengan email dan password. Menghasilkan access token (JWT, 15 menit) dan refresh token (30 hari).\n\n**Akses:** Publik\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 401 | `INVALID_CREDENTIALS` | Email atau password salah |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |",
+            "description": "Login dengan email dan password. Menghasilkan access token (JWT, 15 menit) dan refresh token (30 hari).\n\n**Ingat saya:** `remember` opsional (bawaan `true`). `false` memberi sesi pendek (12 jam). Sesi selalu berakhir paling lambat 30 hari setelah login, berapa kali pun token di-refresh.\n\n**Web:** dengan header `X-Token-Transport: cookie`, refresh token dikirim sebagai cookie `HttpOnly; SameSite=Strict` (path `/api/auth`) dan tidak ada di JSON. `/refresh` dan `/logout` membacanya dari cookie bila body kosong.\n\n**Akses:** Publik\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 401 | `INVALID_CREDENTIALS` | Email atau password salah |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"remember\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -368,7 +376,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"remember\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -414,7 +422,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"remember\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -460,7 +468,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"remember\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -521,13 +529,13 @@
                 "google"
               ]
             },
-            "description": "Login atau daftar dengan akun Google. Token Supabase hasil Google Sign-In ditukar dengan sesi PillCare.\n\n**Akses:** Publik\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 401 | `GOOGLE_TOKEN_INVALID` | Token Google tidak valid |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |",
+            "description": "Login atau daftar dengan akun Google. Token Supabase hasil Google Sign-In ditukar dengan sesi PillCare.\n\n**Ingat saya:** `remember` opsional (bawaan `true`). `false` memberi sesi pendek (12 jam). Sesi selalu berakhir paling lambat 30 hari setelah login, berapa kali pun token di-refresh.\n\n**Web:** dengan header `X-Token-Transport: cookie`, refresh token dikirim sebagai cookie `HttpOnly; SameSite=Strict` (path `/api/auth`) dan tidak ada di JSON. `/refresh` dan `/logout` membacanya dari cookie bila body kosong.\n\n**Akses:** Publik\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 401 | `GOOGLE_TOKEN_INVALID` | Token Google tidak valid |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\"\n}",
+              "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\",\n  \"remember\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -562,7 +570,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\"\n}",
+                  "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\",\n  \"remember\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -608,7 +616,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\"\n}",
+                  "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\",\n  \"remember\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -654,7 +662,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\"\n}",
+                  "raw": "{\n  \"supabase_access_token\": \"<token dari Google Sign-In>\",\n  \"timezone\": \"Asia/Jakarta\",\n  \"remember\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -3104,385 +3112,15 @@
     },
     {
       "name": "Caregivers & Roles",
-      "description": "Mengelola siapa saja yang memantau seorang lansia dan perannya.",
+      "description": "Mengelola siapa saja yang memantau seorang lansia dan perannya. Caregiver bergabung lewat **kode undangan** sekali pakai (OWNER/ADMIN membuat kode, penerima memasukkannya setelah login) atau lewat PIN pillbox (*Devices › Join device with PIN*, selalu PEMANTAU). Undangan lewat email sudah dihapus.",
       "item": [
-        {
-          "name": "Add caregiver",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "elderly",
-                ":elderly_id",
-                "caregivers"
-              ],
-              "variable": [
-                {
-                  "key": "elderly_id",
-                  "value": "{{elderly_id}}",
-                  "description": "ID lansia (UUID)."
-                }
-              ]
-            },
-            "description": "Menambahkan caregiver lain (harus sudah memiliki akun) sebagai ADMIN atau PEMANTAU. Penambahan langsung aktif; tabel `invitations` mencatatnya sebagai jejak audit.\n\n**Akses:** Bearer · OWNER atau ADMIN lansia terkait\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 400 | `CANNOT_INVITE_SELF` | Email adalah akun Anda sendiri |\n| 403 | `FORBIDDEN` | Peran Anda tidak cukup untuk aksi ini |\n| 404 | `CAREGIVER_NOT_REGISTERED` | Email belum terdaftar sebagai caregiver |\n| 409 | `ALREADY_CAREGIVER` | Orang tersebut sudah menjadi caregiver lansia ini |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [
-            {
-              "name": "201 Created",
-              "originalRequest": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "elderly",
-                    ":elderly_id",
-                    "caregivers"
-                  ],
-                  "variable": [
-                    {
-                      "key": "elderly_id",
-                      "value": "{{elderly_id}}",
-                      "description": "ID lansia (UUID)."
-                    }
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Created",
-              "code": 201,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"caregiver_id\": \"81d80dac-65a8-5eeb-a555-738e3d2aebcb\",\n  \"full_name\": \"Siti Rahayu\",\n  \"role\": \"OWNER\",\n  \"relationship_label\": \"Anak\",\n  \"added_at\": \"2026-10-18T00:05:00Z\"\n}",
-              "_postman_previewlanguage": "json"
-            },
-            {
-              "name": "400 CANNOT_INVITE_SELF",
-              "originalRequest": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "elderly",
-                    ":elderly_id",
-                    "caregivers"
-                  ],
-                  "variable": [
-                    {
-                      "key": "elderly_id",
-                      "value": "{{elderly_id}}",
-                      "description": "ID lansia (UUID)."
-                    }
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Bad Request",
-              "code": 400,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"CANNOT_INVITE_SELF\",\n    \"message\": \"Email adalah akun Anda sendiri\"\n  }\n}",
-              "_postman_previewlanguage": "json"
-            },
-            {
-              "name": "403 FORBIDDEN",
-              "originalRequest": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "elderly",
-                    ":elderly_id",
-                    "caregivers"
-                  ],
-                  "variable": [
-                    {
-                      "key": "elderly_id",
-                      "value": "{{elderly_id}}",
-                      "description": "ID lansia (UUID)."
-                    }
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Forbidden",
-              "code": 403,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"You do not have access to this action\"\n  }\n}",
-              "_postman_previewlanguage": "json"
-            },
-            {
-              "name": "404 CAREGIVER_NOT_REGISTERED",
-              "originalRequest": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "elderly",
-                    ":elderly_id",
-                    "caregivers"
-                  ],
-                  "variable": [
-                    {
-                      "key": "elderly_id",
-                      "value": "{{elderly_id}}",
-                      "description": "ID lansia (UUID)."
-                    }
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Not Found",
-              "code": 404,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"CAREGIVER_NOT_REGISTERED\",\n    \"message\": \"Email belum terdaftar sebagai caregiver\"\n  }\n}",
-              "_postman_previewlanguage": "json"
-            },
-            {
-              "name": "409 ALREADY_CAREGIVER",
-              "originalRequest": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "elderly",
-                    ":elderly_id",
-                    "caregivers"
-                  ],
-                  "variable": [
-                    {
-                      "key": "elderly_id",
-                      "value": "{{elderly_id}}",
-                      "description": "ID lansia (UUID)."
-                    }
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Conflict",
-              "code": 409,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"ALREADY_CAREGIVER\",\n    \"message\": \"Orang tersebut sudah menjadi caregiver lansia ini\"\n  }\n}",
-              "_postman_previewlanguage": "json"
-            },
-            {
-              "name": "422 VALIDATION_ERROR",
-              "originalRequest": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "elderly",
-                    ":elderly_id",
-                    "caregivers"
-                  ],
-                  "variable": [
-                    {
-                      "key": "elderly_id",
-                      "value": "{{elderly_id}}",
-                      "description": "ID lansia (UUID)."
-                    }
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"email\": \"{{invitee_email}}\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Unprocessable Content",
-              "code": 422,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Request validation failed\",\n    \"details\": [\n      {\n        \"path\": \"body.slot_number\",\n        \"message\": \"Input should be less than or equal to 8\"\n      }\n    ]\n  }\n}",
-              "_postman_previewlanguage": "json"
-            }
-          ],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300) {",
-                  "  const v = (() => { try { const j = pm.response.json(); return j.caregiver_id; } catch (e) { return undefined; } })();",
-                  "  if (v !== undefined && v !== null) pm.collectionVariables.set('caregiver_id', v);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
         {
           "name": "List caregivers",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
+              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers?page=1&limit=20",
               "host": [
                 "{{base_url}}"
               ],
@@ -3492,6 +3130,18 @@
                 "elderly",
                 ":elderly_id",
                 "caregivers"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Nomor halaman, mulai 1."
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                }
               ],
               "variable": [
                 {
@@ -3510,7 +3160,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers?page=1&limit=20",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3520,6 +3170,18 @@
                     "elderly",
                     ":elderly_id",
                     "caregivers"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Nomor halaman, mulai 1."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                    }
                   ],
                   "variable": [
                     {
@@ -3539,7 +3201,7 @@
                 }
               ],
               "cookie": [],
-              "body": "[\n  {\n    \"caregiver_id\": \"81d80dac-65a8-5eeb-a555-738e3d2aebcb\",\n    \"full_name\": \"Siti Rahayu\",\n    \"role\": \"OWNER\",\n    \"relationship_label\": \"Anak\",\n    \"added_at\": \"2026-10-18T00:05:00Z\"\n  }\n]",
+              "body": "{\n  \"data\": [\n    {\n      \"caregiver_id\": \"81d80dac-65a8-5eeb-a555-738e3d2aebcb\",\n      \"full_name\": \"Siti Rahayu\",\n      \"role\": \"OWNER\",\n      \"relationship_label\": \"Anak\",\n      \"added_at\": \"2026-10-18T00:05:00Z\"\n    },\n    {\n      \"caregiver_id\": \"4b9a2f1e-6d3c-5a8e-9f70-1c2d3e4f5a6b\",\n      \"full_name\": \"Budi Santoso\",\n      \"role\": \"PEMANTAU\",\n      \"relationship_label\": \"Cucu\",\n      \"added_at\": \"2026-12-03T02:00:00Z\"\n    }\n  ],\n  \"page\": 1,\n  \"limit\": 20,\n  \"total\": 2\n}",
               "_postman_previewlanguage": "json"
             },
             {
@@ -3548,7 +3210,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers",
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers?page=1&limit=20",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3558,6 +3220,18 @@
                     "elderly",
                     ":elderly_id",
                     "caregivers"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Nomor halaman, mulai 1."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                    }
                   ],
                   "variable": [
                     {
@@ -3578,6 +3252,1644 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = (() => { try { const j = pm.response.json(); return (j.data.find((m) => m.role !== 'OWNER') || {}).caregiver_id; } catch (e) { return undefined; } })();",
+                  "  if (v !== undefined && v !== null) pm.collectionVariables.set('caregiver_id', v);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_ERROR",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers/:caregiver_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "elderly",
+                ":elderly_id",
+                "caregivers",
+                ":caregiver_id"
+              ],
+              "variable": [
+                {
+                  "key": "elderly_id",
+                  "value": "{{elderly_id}}",
+                  "description": "ID lansia (UUID)."
+                },
+                {
+                  "key": "caregiver_id",
+                  "value": "{{caregiver_id}}",
+                  "description": "ID caregiver (UUID)."
+                }
+              ]
+            },
+            "description": "Mengubah akses caregiver lain menjadi ADMIN atau PEMANTAU. Caregiver tersebut menerima pesan `roles` lewat `/ws/app`.\n\n**Akses:** Bearer · OWNER lansia terkait\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 403 | `OWNER_ONLY` | Hanya OWNER |\n| 404 | `CAREGIVER_NOT_FOUND` | Caregiver bukan anggota lansia ini |\n| 409 | `CANNOT_CHANGE_OWNER_ROLE` | Peran OWNER hanya berubah lewat transfer kepemilikan |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers/:caregiver_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "caregivers",
+                    ":caregiver_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "caregiver_id",
+                      "value": "{{caregiver_id}}",
+                      "description": "ID caregiver (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"ADMIN\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"caregiver_id\": \"4b9a2f1e-6d3c-5a8e-9f70-1c2d3e4f5a6b\",\n  \"full_name\": \"Budi Santoso\",\n  \"role\": \"ADMIN\",\n  \"relationship_label\": \"Cucu\",\n  \"added_at\": \"2026-12-03T02:00:00Z\"\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "403 OWNER_ONLY",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers/:caregiver_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "caregivers",
+                    ":caregiver_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "caregiver_id",
+                      "value": "{{caregiver_id}}",
+                      "description": "ID caregiver (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"ADMIN\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"OWNER_ONLY\",\n    \"message\": \"Only the owner can do this\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 CAREGIVER_NOT_FOUND",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers/:caregiver_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "caregivers",
+                    ":caregiver_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "caregiver_id",
+                      "value": "{{caregiver_id}}",
+                      "description": "ID caregiver (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"ADMIN\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"CAREGIVER_NOT_FOUND\",\n    \"message\": \"Caregiver not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 CANNOT_CHANGE_OWNER_ROLE",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers/:caregiver_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "caregivers",
+                    ":caregiver_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "caregiver_id",
+                      "value": "{{caregiver_id}}",
+                      "description": "ID caregiver (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"ADMIN\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"CANNOT_CHANGE_OWNER_ROLE\",\n    \"message\": \"Transfer ownership to change the owner's role\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "422 VALIDATION_ERROR",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/caregivers/:caregiver_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "caregivers",
+                    ":caregiver_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "caregiver_id",
+                      "value": "{{caregiver_id}}",
+                      "description": "ID caregiver (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"ADMIN\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Request validation failed\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "TOO_MANY_ATTEMPTS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "elderly",
+                ":elderly_id",
+                "invitations"
+              ],
+              "variable": [
+                {
+                  "key": "elderly_id",
+                  "value": "{{elderly_id}}",
+                  "description": "ID lansia (UUID)."
+                }
+              ]
+            },
+            "description": "Membuat kode undangan sekali pakai. Kode hanya ditampilkan di respons ini (server menyimpan hash-nya); bagikan lewat WhatsApp atau pesan lain.\n\n**Akses:** Bearer · OWNER atau ADMIN lansia terkait\n\n**Aturan:**\n- ADMIN hanya boleh memberi peran `PEMANTAU`; OWNER boleh `ADMIN` atau `PEMANTAU`.\n- Kode kedaluwarsa setelah `expires_at` dan hanya bisa diterima satu kali.\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 403 | `FORBIDDEN` | Peran Anda tidak cukup, atau ADMIN mencoba memberi peran ADMIN |\n| 404 | `NOT_FOUND` | Resource tidak ada atau Anda bukan anggota lansia terkait |\n| 409 | `MEMBER_LIMIT_REACHED` | Lansia sudah mencapai batas jumlah caregiver |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |\n| 429 | `TOO_MANY_ATTEMPTS` | Terlalu banyak undangan dalam satu jam (header `Retry-After`) |",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"invitation_id\": \"7c1e9d42-3b5a-5f60-8e21-9a0b1c2d3e4f\",\n  \"code\": \"K7QM-4XPA\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\",\n  \"expires_at\": \"2026-12-10T02:00:00Z\"\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "403 FORBIDDEN",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"You do not have access to this action\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 MEMBER_LIMIT_REACHED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"MEMBER_LIMIT_REACHED\",\n    \"message\": \"This elderly profile already has the maximum number of caregivers\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "422 VALIDATION_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Request validation failed\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "429 TOO_MANY_ATTEMPTS",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"TOO_MANY_ATTEMPTS\",\n    \"message\": \"Too many attempts, try again later\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  const v = (() => { try { const j = pm.response.json(); return j.invitation_id; } catch (e) { return undefined; } })();",
+                  "  if (v !== undefined && v !== null) pm.collectionVariables.set('invitation_id', v);",
+                  "}",
+                  "if (pm.response.code < 300) {",
+                  "  const v = (() => { try { const j = pm.response.json(); return j.code; } catch (e) { return undefined; } })();",
+                  "  if (v !== undefined && v !== null) pm.collectionVariables.set('invitation_code', v);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations?page=1&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "elderly",
+                ":elderly_id",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Nomor halaman, mulai 1."
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                }
+              ],
+              "variable": [
+                {
+                  "key": "elderly_id",
+                  "value": "{{elderly_id}}",
+                  "description": "ID lansia (UUID)."
+                }
+              ]
+            },
+            "description": "Daftar undangan `PENDING` yang belum kedaluwarsa, tanpa kodenya.\n\n**Akses:** Bearer · OWNER atau ADMIN lansia terkait\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 403 | `FORBIDDEN` | Peran Anda tidak cukup untuk aksi ini |\n| 404 | `NOT_FOUND` | Resource tidak ada atau Anda bukan anggota lansia terkait |"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations?page=1&limit=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Nomor halaman, mulai 1."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"data\": [\n    {\n      \"invitation_id\": \"7c1e9d42-3b5a-5f60-8e21-9a0b1c2d3e4f\",\n      \"role\": \"PEMANTAU\",\n      \"relationship_label\": \"Cucu\",\n      \"invited_by_user_id\": \"81d80dac-65a8-5eeb-a555-738e3d2aebcb\",\n      \"invited_by_name\": \"Siti Rahayu\",\n      \"created_at\": \"2026-12-03T02:00:00Z\",\n      \"expires_at\": \"2026-12-10T02:00:00Z\"\n    }\n  ],\n  \"page\": 1,\n  \"limit\": 20,\n  \"total\": 1\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "403 FORBIDDEN",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations?page=1&limit=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Nomor halaman, mulai 1."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"You do not have access to this action\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations?page=1&limit=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Nomor halaman, mulai 1."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "INVITATION_NOT_FOUND",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations/:invitation_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "elderly",
+                ":elderly_id",
+                "invitations",
+                ":invitation_id"
+              ],
+              "variable": [
+                {
+                  "key": "elderly_id",
+                  "value": "{{elderly_id}}",
+                  "description": "ID lansia (UUID)."
+                },
+                {
+                  "key": "invitation_id",
+                  "value": "{{invitation_id}}",
+                  "description": "ID undangan (UUID)."
+                }
+              ]
+            },
+            "description": "Membatalkan undangan yang belum diterima. Kodenya langsung tidak berlaku.\n\n**Akses:** Bearer · OWNER, atau ADMIN yang membuat undangan itu\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 403 | `FORBIDDEN` | Peran Anda tidak cukup untuk aksi ini |\n| 404 | `INVITATION_NOT_FOUND` | Undangan tidak ada, sudah dipakai, atau kedaluwarsa |"
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations/:invitation_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations",
+                    ":invitation_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "invitation_id",
+                      "value": "{{invitation_id}}",
+                      "description": "ID undangan (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "cookie": [],
+              "body": ""
+            },
+            {
+              "name": "403 FORBIDDEN",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations/:invitation_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations",
+                    ":invitation_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "invitation_id",
+                      "value": "{{invitation_id}}",
+                      "description": "ID undangan (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"You do not have access to this action\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 INVITATION_NOT_FOUND",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/elderly/:elderly_id/invitations/:invitation_id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "elderly",
+                    ":elderly_id",
+                    "invitations",
+                    ":invitation_id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "elderly_id",
+                      "value": "{{elderly_id}}",
+                      "description": "ID lansia (UUID)."
+                    },
+                    {
+                      "key": "invitation_id",
+                      "value": "{{invitation_id}}",
+                      "description": "ID undangan (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVITATION_NOT_FOUND\",\n    \"message\": \"Invitation not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "TOO_MANY_ATTEMPTS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/invitations/preview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invitations",
+                "preview"
+              ]
+            },
+            "description": "Dipanggil oleh **penerima** undangan setelah login: menampilkan lansia, pengundang, dan peran sebelum bergabung. Tidak mengubah apa pun.\n\n**Akses:** Bearer · caregiver mana pun (penerima)\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 404 | `INVITATION_INVALID` | Kode salah, sudah dipakai, dibatalkan, atau kedaluwarsa |\n| 409 | `ALREADY_CAREGIVER` | Anda sudah menjadi caregiver lansia ini |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |\n| 429 | `TOO_MANY_ATTEMPTS` | Terlalu banyak percobaan kode (header `Retry-After`) |",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"elderly_name\": \"Nenek Siti\",\n  \"invited_by_name\": \"Siti Rahayu\",\n  \"role\": \"PEMANTAU\",\n  \"relationship_label\": \"Cucu\",\n  \"expires_at\": \"2026-12-10T02:00:00Z\"\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 INVITATION_INVALID",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVITATION_INVALID\",\n    \"message\": \"This invitation code is invalid or has expired\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 ALREADY_CAREGIVER",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"ALREADY_CAREGIVER\",\n    \"message\": \"You are already a caregiver of this elderly profile\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "422 VALIDATION_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Request validation failed\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "429 TOO_MANY_ATTEMPTS",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"TOO_MANY_ATTEMPTS\",\n    \"message\": \"Too many attempts, try again later\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "TOO_MANY_ATTEMPTS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/invitations/accept",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invitations",
+                "accept"
+              ]
+            },
+            "description": "Penerima bergabung ke lansia dengan peran dari undangan. Kode tidak bisa dipakai lagi. Caregiver lain menerima pesan `roles` lewat `/ws/app`.\n\n**Akses:** Bearer · caregiver mana pun (penerima)\n\n**Aturan:**\n- Jalankan sebagai akun **penerima**, bukan pembuat undangan (login ulang dengan akun lain, atau ganti `access_token`).\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 404 | `INVITATION_INVALID` | Kode salah, sudah dipakai, dibatalkan, atau kedaluwarsa |\n| 409 | `ALREADY_CAREGIVER` | Anda sudah menjadi caregiver lansia ini |\n| 409 | `MEMBER_LIMIT_REACHED` | Lansia sudah mencapai batas jumlah caregiver |\n| 422 | `VALIDATION_ERROR` | Body, path, atau query tidak lolos validasi |\n| 429 | `TOO_MANY_ATTEMPTS` | Terlalu banyak percobaan kode (header `Retry-After`) |",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/accept",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"elderly_id\": \"15a8dd96-39f3-5a9d-8f36-b8eeeba54b51\",\n  \"my_role\": \"PEMANTAU\"\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 INVITATION_INVALID",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/accept",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVITATION_INVALID\",\n    \"message\": \"This invitation code is invalid or has expired\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 ALREADY_CAREGIVER",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/accept",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"ALREADY_CAREGIVER\",\n    \"message\": \"You are already a caregiver of this elderly profile\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 MEMBER_LIMIT_REACHED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/accept",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"MEMBER_LIMIT_REACHED\",\n    \"message\": \"This elderly profile already has the maximum number of caregivers\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "422 VALIDATION_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/accept",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Request validation failed\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "429 TOO_MANY_ATTEMPTS",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/invitations/accept",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invitations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{invitation_code}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"TOO_MANY_ATTEMPTS\",\n    \"message\": \"Too many attempts, try again later\"\n  }\n}",
               "_postman_previewlanguage": "json"
             }
           ]
@@ -4866,7 +6178,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/devices?",
+              "raw": "{{base_url}}/api/v1/devices?page=1&limit=20",
               "host": [
                 "{{base_url}}"
               ],
@@ -4881,6 +6193,16 @@
                   "value": "{{elderly_id}}",
                   "description": "Opsional. Hanya pillbox milik lansia ini.",
                   "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Nomor halaman, mulai 1."
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
                 }
               ]
             },
@@ -4893,7 +6215,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{base_url}}/api/v1/devices?",
+                  "raw": "{{base_url}}/api/v1/devices?page=1&limit=20",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4908,6 +6230,16 @@
                       "value": "{{elderly_id}}",
                       "description": "Opsional. Hanya pillbox milik lansia ini.",
                       "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "Nomor halaman, mulai 1."
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Jumlah item per halaman (bawaan 20, maksimal 100)."
                     }
                   ]
                 }
@@ -4921,7 +6253,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"data\": [\n    {\n      \"id\": \"2878e59e-a44b-5d82-9607-e24f0d3b8a86\",\n      \"device_code\": \"PB-1A2B3C4D\",\n      \"device_nickname\": \"Pillbox Kamar Nenek\",\n      \"elderly_id\": \"15a8dd96-39f3-5a9d-8f36-b8eeeba54b51\",\n      \"elderly_nickname\": \"Nenek Siti\",\n      \"connectivity\": \"ONLINE\",\n      \"battery_percent\": 87,\n      \"estimated_battery_days_remaining\": 6.5,\n      \"last_seen_at\": \"2026-10-18T00:05:00Z\"\n    }\n  ],\n  \"total\": 1\n}",
+              "body": "{\n  \"data\": [\n    {\n      \"id\": \"2878e59e-a44b-5d82-9607-e24f0d3b8a86\",\n      \"device_code\": \"PB-1A2B3C4D\",\n      \"device_nickname\": \"Pillbox Kamar Nenek\",\n      \"elderly_id\": \"15a8dd96-39f3-5a9d-8f36-b8eeeba54b51\",\n      \"elderly_nickname\": \"Nenek Siti\",\n      \"connectivity\": \"ONLINE\",\n      \"battery_percent\": 87,\n      \"estimated_battery_days_remaining\": 6.5,\n      \"last_seen_at\": \"2026-10-18T00:05:00Z\",\n      \"is_muted\": false\n    }\n  ],\n  \"page\": 1,\n  \"limit\": 20,\n  \"total\": 1\n}",
               "_postman_previewlanguage": "json"
             }
           ],
@@ -5918,6 +7250,14 @@
                 "devices",
                 ":device_id"
               ],
+              "query": [
+                {
+                  "key": "purge_my_notifications",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "Opsional (bawaan `false`). `true` ikut menghapus notifikasi milik Anda tentang pillbox ini dalam transaksi yang sama; caregiver lain tetap menyimpan miliknya."
+                }
+              ],
               "variable": [
                 {
                   "key": "device_id",
@@ -5944,6 +7284,14 @@
                     "v1",
                     "devices",
                     ":device_id"
+                  ],
+                  "query": [
+                    {
+                      "key": "purge_my_notifications",
+                      "value": "true",
+                      "disabled": true,
+                      "description": "Opsional (bawaan `false`). `true` ikut menghapus notifikasi milik Anda tentang pillbox ini dalam transaksi yang sama; caregiver lain tetap menyimpan miliknya."
+                    }
                   ],
                   "variable": [
                     {
@@ -5975,6 +7323,14 @@
                     "v1",
                     "devices",
                     ":device_id"
+                  ],
+                  "query": [
+                    {
+                      "key": "purge_my_notifications",
+                      "value": "true",
+                      "disabled": true,
+                      "description": "Opsional (bawaan `false`). `true` ikut menghapus notifikasi milik Anda tentang pillbox ini dalam transaksi yang sama; caregiver lain tetap menyimpan miliknya."
+                    }
                   ],
                   "variable": [
                     {
@@ -6012,6 +7368,252 @@
                     "v1",
                     "devices",
                     ":device_id"
+                  ],
+                  "query": [
+                    {
+                      "key": "purge_my_notifications",
+                      "value": "true",
+                      "disabled": true,
+                      "description": "Opsional (bawaan `false`). `true` ikut menghapus notifikasi milik Anda tentang pillbox ini dalam transaksi yang sama; caregiver lain tetap menyimpan miliknya."
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "NOT_FOUND",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "devices",
+                ":device_id",
+                "membership"
+              ],
+              "variable": [
+                {
+                  "key": "device_id",
+                  "value": "{{device_id}}",
+                  "description": "ID perangkat (UUID)."
+                }
+              ]
+            },
+            "description": "Berhenti mengikuti satu pillbox saja: pillbox disembunyikan di semua HP caregiver ini (`is_muted: true` di *List devices*) dan tidak ada notifikasi maupun push baru tentangnya. Peran pada lansia tidak berubah. Idempoten.\n\n**Akses:** Bearer · ADMIN atau PEMANTAU lansia terkait\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 403 | `FORBIDDEN` | OWNER tidak bisa membisukan pillbox; lepas (*Unpair device*) sebagai gantinya |\n| 404 | `NOT_FOUND` | Resource tidak ada atau Anda bukan anggota lansia terkait |"
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "membership"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "cookie": [],
+              "body": ""
+            },
+            {
+              "name": "403 FORBIDDEN",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "membership"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"You do not have access to this action\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "membership"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "NOT_FOUND",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "devices",
+                ":device_id",
+                "membership"
+              ],
+              "variable": [
+                {
+                  "key": "device_id",
+                  "value": "{{device_id}}",
+                  "description": "ID perangkat (UUID)."
+                }
+              ]
+            },
+            "description": "Mengikuti kembali pillbox yang dibisukan. Idempoten.\n\n**Akses:** Bearer · caregiver lansia terkait\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 404 | `NOT_FOUND` | Resource tidak ada atau Anda bukan anggota lansia terkait |"
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "membership"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "cookie": [],
+              "body": ""
+            },
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/membership",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "membership"
                   ],
                   "variable": [
                     {
@@ -7109,6 +8711,302 @@
                       "language": "json"
                     }
                   }
+                }
+              },
+              "status": "Gateway Timeout",
+              "code": 504,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"DEVICE_ACK_TIMEOUT\",\n    \"message\": \"Perangkat tidak mengirim ack dalam 10 detik\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "DEVICE_ACK_TIMEOUT",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "devices",
+                ":device_id",
+                "alarm"
+              ],
+              "variable": [
+                {
+                  "key": "device_id",
+                  "value": "{{device_id}}",
+                  "description": "ID perangkat (UUID)."
+                }
+              ]
+            },
+            "description": "Menghentikan alarm yang sedang berbunyi (perintah `stop_alarm`). Respons sukses dikirim setelah perangkat mengirim ack.\n\n**Akses:** Bearer · OWNER atau ADMIN lansia terkait\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 403 | `FORBIDDEN` | Peran Anda tidak cukup untuk aksi ini |\n| 404 | `NOT_FOUND` | Resource tidak ada atau Anda bukan anggota lansia terkait |\n| 409 | `DEVICE_OFFLINE` | Perangkat sedang OFFLINE |\n| 409 | `DEVICE_COMMAND_CHANNEL_UNAVAILABLE` | Perangkat online tetapi tidak tersambung WebSocket |\n| 502 | `DEVICE_DISCONNECTED` | Koneksi WebSocket putus sebelum ack |\n| 504 | `DEVICE_ACK_TIMEOUT` | Perangkat tidak mengirim ack dalam 10 detik |"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"device_id\": \"bf2088e0-1abb-5b65-9003-80b037241462\",\n  \"command\": \"stop_alarm\",\n  \"command_id\": \"5e6f7a8b-9c0d-5e1f-a2b3-c4d5e6f7a8b9\",\n  \"acknowledged\": true,\n  \"acked_at\": \"2026-12-03T02:00:00Z\"\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "403 FORBIDDEN",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"You do not have access to this action\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 DEVICE_OFFLINE",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"DEVICE_OFFLINE\",\n    \"message\": \"Perangkat sedang OFFLINE\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "409 DEVICE_COMMAND_CHANNEL_UNAVAILABLE",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"DEVICE_COMMAND_CHANNEL_UNAVAILABLE\",\n    \"message\": \"Perangkat online tetapi tidak tersambung WebSocket\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "502 DEVICE_DISCONNECTED",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Gateway",
+              "code": 502,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"DEVICE_DISCONNECTED\",\n    \"message\": \"Koneksi WebSocket putus sebelum ack\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "504 DEVICE_ACK_TIMEOUT",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/devices/:device_id/alarm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "devices",
+                    ":device_id",
+                    "alarm"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "description": "ID perangkat (UUID)."
+                    }
+                  ]
                 }
               },
               "status": "Gateway Timeout",
@@ -10857,6 +12755,24 @@
                   "disabled": true
                 },
                 {
+                  "key": "device_id",
+                  "value": "{{device_id}}",
+                  "disabled": true,
+                  "description": "Opsional. Hanya feed satu pillbox (ditambah notifikasi tingkat lansia tanpa perangkat). `unread_count` ikut filter ini."
+                },
+                {
+                  "key": "created_from",
+                  "value": "2026-12-01T00:00:00%2B07:00",
+                  "disabled": true,
+                  "description": "Opsional. Hanya notifikasi yang dibuat pada atau setelah waktu ini (ISO 8601 wajib dengan offset; tulis `+` sebagai `%2B`). Rentang setengah terbuka `[created_from, created_before)`. Seperti `tab`, hanya mempersempit `data`/`total`, bukan `unread_count`."
+                },
+                {
+                  "key": "created_before",
+                  "value": "2026-12-08T00:00:00%2B07:00",
+                  "disabled": true,
+                  "description": "Opsional. Hanya notifikasi yang dibuat sebelum waktu ini (ISO 8601 wajib dengan offset). Harus lebih besar dari `created_from`, jika keduanya diisi; jika tidak, `422 VALIDATION_ERROR`."
+                },
+                {
                   "key": "page",
                   "value": "1",
                   "description": "Nomor halaman, mulai 1."
@@ -10898,6 +12814,24 @@
                       "value": "{{elderly_id}}",
                       "description": "Opsional. Filter satu lansia.",
                       "disabled": true
+                    },
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "disabled": true,
+                      "description": "Opsional. Hanya feed satu pillbox (ditambah notifikasi tingkat lansia tanpa perangkat). `unread_count` ikut filter ini."
+                    },
+                    {
+                      "key": "created_from",
+                      "value": "2026-12-01T00:00:00%2B07:00",
+                      "disabled": true,
+                      "description": "Opsional. Hanya notifikasi yang dibuat pada atau setelah waktu ini (ISO 8601 wajib dengan offset; tulis `+` sebagai `%2B`). Rentang setengah terbuka `[created_from, created_before)`. Seperti `tab`, hanya mempersempit `data`/`total`, bukan `unread_count`."
+                    },
+                    {
+                      "key": "created_before",
+                      "value": "2026-12-08T00:00:00%2B07:00",
+                      "disabled": true,
+                      "description": "Opsional. Hanya notifikasi yang dibuat sebelum waktu ini (ISO 8601 wajib dengan offset). Harus lebih besar dari `created_from`, jika keduanya diisi; jika tidak, `422 VALIDATION_ERROR`."
                     },
                     {
                       "key": "page",
@@ -10963,12 +12897,18 @@
                 {
                   "key": "up_to_created_at",
                   "value": "{{notification_created_at}}",
-                  "description": "**Wajib.** `created_at` item teratas feed (ISO 8601)."
+                  "description": "**Wajib tanpa `device_id`.** `created_at` item teratas feed (ISO 8601)."
                 },
                 {
                   "key": "up_to_id",
                   "value": "{{notification_id}}",
-                  "description": "**Wajib.** `id` item teratas feed."
+                  "description": "**Wajib tanpa `device_id`.** `id` item teratas feed."
+                },
+                {
+                  "key": "device_id",
+                  "value": "{{device_id}}",
+                  "disabled": true,
+                  "description": "Opsional. Hanya notifikasi milik Anda tentang pillbox ini; tanpa `up_to_*` semua miliknya dihapus. Pillbox asing: `200 {\"deleted\": 0}`."
                 }
               ]
             },
@@ -10994,12 +12934,18 @@
                     {
                       "key": "up_to_created_at",
                       "value": "{{notification_created_at}}",
-                      "description": "**Wajib.** `created_at` item teratas feed (ISO 8601)."
+                      "description": "**Wajib tanpa `device_id`.** `created_at` item teratas feed (ISO 8601)."
                     },
                     {
                       "key": "up_to_id",
                       "value": "{{notification_id}}",
-                      "description": "**Wajib.** `id` item teratas feed."
+                      "description": "**Wajib tanpa `device_id`.** `id` item teratas feed."
+                    },
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "disabled": true,
+                      "description": "Opsional. Hanya notifikasi milik Anda tentang pillbox ini; tanpa `up_to_*` semua miliknya dihapus. Pillbox asing: `200 {\"deleted\": 0}`."
                     }
                   ]
                 }
@@ -11035,12 +12981,18 @@
                     {
                       "key": "up_to_created_at",
                       "value": "{{notification_created_at}}",
-                      "description": "**Wajib.** `created_at` item teratas feed (ISO 8601)."
+                      "description": "**Wajib tanpa `device_id`.** `created_at` item teratas feed (ISO 8601)."
                     },
                     {
                       "key": "up_to_id",
                       "value": "{{notification_id}}",
-                      "description": "**Wajib.** `id` item teratas feed."
+                      "description": "**Wajib tanpa `device_id`.** `id` item teratas feed."
+                    },
+                    {
+                      "key": "device_id",
+                      "value": "{{device_id}}",
+                      "disabled": true,
+                      "description": "Opsional. Hanya notifikasi milik Anda tentang pillbox ini; tanpa `up_to_*` semua miliknya dihapus. Pillbox asing: `200 {\"deleted\": 0}`."
                     }
                   ]
                 }
@@ -14051,6 +16003,148 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Request validation failed\",\n    \"details\": [\n      {\n        \"path\": \"body.slot_number\",\n        \"message\": \"Input should be less than or equal to 8\"\n      }\n    ]\n  }\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "NOT_FOUND",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/devices/:device_code/reset",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "devices",
+                ":device_code",
+                "reset"
+              ],
+              "variable": [
+                {
+                  "key": "device_code",
+                  "value": "{{device_code}}",
+                  "description": "Kode perangkat `PB-XXXXXXXX`."
+                }
+              ]
+            },
+            "description": "Reset pabrik: melepas perangkat dari lansia dan menghapus jadwal, dosis, event mentah, stok, refill, mute, serta notifikasi semua caregiver tentang perangkat ini. Baris perangkat dan secret-nya tetap, jadi perangkat bisa di-pair lagi. Aplikasi caregiver memuat ulang daftar lewat pesan `roles`. Dipanggil emulator sebelum *Reset Identitas*.\n\n**Akses:** X-Provisioning-Token\n\n**Error:**\n\n| Status | Kode | Kapan |\n|---|---|---|\n| 401 | `PROVISIONING_TOKEN_INVALID` | Token provisioning salah |\n| 404 | `NOT_FOUND` | Kode perangkat tidak dikenal |"
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/devices/:device_code/reset",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "devices",
+                    ":device_code",
+                    "reset"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_code",
+                      "value": "{{device_code}}",
+                      "description": "Kode perangkat `PB-XXXXXXXX`."
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "cookie": [],
+              "body": ""
+            },
+            {
+              "name": "401 PROVISIONING_TOKEN_INVALID",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/devices/:device_code/reset",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "devices",
+                    ":device_code",
+                    "reset"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_code",
+                      "value": "{{device_code}}",
+                      "description": "Kode perangkat `PB-XXXXXXXX`."
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"PROVISIONING_TOKEN_INVALID\",\n    \"message\": \"Token provisioning salah\"\n  }\n}",
+              "_postman_previewlanguage": "json"
+            },
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/admin/devices/:device_code/reset",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "devices",
+                    ":device_code",
+                    "reset"
+                  ],
+                  "variable": [
+                    {
+                      "key": "device_code",
+                      "value": "{{device_code}}",
+                      "description": "Kode perangkat `PB-XXXXXXXX`."
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Resource not found\"\n  }\n}",
               "_postman_previewlanguage": "json"
             }
           ]

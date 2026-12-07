@@ -10,6 +10,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # which matters in a monorepo (Backend/, Mobile/, SmartDevice/).
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
+# Floors for the shared secrets. JWT_ACCESS_SECRET matches the auth server's own check
+# (Mobile/src/server/env.ts). 43 = a 256-bit value in base64url (secrets.token_urlsafe(32)),
+# the length of every secret the server and the emulator generate.
+JWT_SECRET_MIN_LENGTH = 32
+STRONG_SECRET_MIN_LENGTH = 43
+PRODUCTION_ENVIRONMENT = "production"
+
 
 class Settings(BaseSettings):
     # Priority: real environment variables > .env file > defaults.
@@ -25,6 +32,9 @@ class Settings(BaseSettings):
     app_name: str = "PillCare API"
     environment: str = "development"
     debug: bool = False
+    # Serve /docs, /redoc and /openapi.json. Unset = on everywhere except ENVIRONMENT=production,
+    # so a hosted API does not publish its full surface (audit S7).
+    api_docs_enabled: bool | None = None
     log_level: str = "INFO"
     log_json: bool = True
 
@@ -91,8 +101,11 @@ class Settings(BaseSettings):
 
     # --- Device auth / provisioning -------------------------------------
     # Enables POST /api/v1/admin/devices (factory provisioning). Unset = disabled.
+    # Needs at least STRONG_SECRET_MIN_LENGTH characters: a shorter token leaves provisioning
+    # disabled (logged at startup) rather than stopping the whole API (audit S5).
     provisioning_token: SecretStr | None = None
-    device_secret_min_length: int = 16
+    # Floor for a device-chosen secret at provisioning/rotation; never below 256 bits (audit S10).
+    device_secret_min_length: int = STRONG_SECRET_MIN_LENGTH
 
     # --- Presence (online/offline) --------------------------------------
     device_heartbeat_interval_seconds: int = 15
@@ -249,6 +262,20 @@ class Settings(BaseSettings):
     # Off by default; when off the instrumentation is a single bool check.
     perf_timing_logs: bool = False
 
+    @field_validator("jwt_access_secret")
+    @classmethod
+    def _jwt_secret_long_enough(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None and len(v.get_secret_value()) < JWT_SECRET_MIN_LENGTH:
+            raise ValueError(f"JWT_ACCESS_SECRET must be at least {JWT_SECRET_MIN_LENGTH} characters")
+        return v
+
+    @field_validator("device_secret_min_length")
+    @classmethod
+    def _device_secret_floor(cls, v: int) -> int:
+        # An old .env with a lower value (16 was the former default) is raised to the floor
+        # instead of stopping the server.
+        return max(v, STRONG_SECRET_MIN_LENGTH)
+
     @field_validator("supabase_url")
     @classmethod
     def _strip_trailing_slash(cls, v: str | None) -> str | None:
@@ -261,6 +288,17 @@ class Settings(BaseSettings):
             if v.startswith(prefix):
                 return "postgresql+asyncpg://" + v[len(prefix):]
         return v
+
+    @property
+    def provisioning_token_too_short(self) -> bool:
+        token = self.provisioning_token
+        return token is not None and len(token.get_secret_value()) < STRONG_SECRET_MIN_LENGTH
+
+    @property
+    def docs_enabled(self) -> bool:
+        if self.api_docs_enabled is not None:
+            return self.api_docs_enabled
+        return self.environment.lower() != PRODUCTION_ENVIRONMENT
 
     @property
     def jwks_url(self) -> str:
