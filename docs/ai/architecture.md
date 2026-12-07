@@ -12,11 +12,11 @@ Both servers --> the same Supabase Postgres (RLS enabled on every table, no poli
 | Owner | Tables | How they change |
 |---|---|---|
 | Mobile / Prisma | `users`, `auth_identities`, `refresh_tokens`, `password_reset_otps`, `push_tokens`, plus `auth_attempts` (auth-route rate limits, not an account table) (enums: `interface_language`, `display_mode`, `auth_provider`, `push_platform` as native Postgres ENUMs) | `Mobile/prisma/schema.prisma` + Prisma migration |
-| Backend / SQL | `elderly`, `user_elderly_roles`, `notification_preferences`, `invitations`, `devices`, `device_stocks`, `refills`, `refill_items`, `schedules`, `device_events`, `telemetry_logs`, `notifications`, plus `attempt_counters` (PIN / pairing-lookup rate limits, 0007) (enums as VARCHAR + CHECK) | `Backend/migrations/NNNN_*.sql`, tracked in `backend_schema_migrations` |
+| Backend / SQL | `elderly`, `user_elderly_roles`, `notification_preferences`, `invitations`, `devices`, `device_stocks`, `refills`, `refill_items`, `schedules`, `device_events`, `telemetry_logs`, `notifications`, plus `attempt_counters` (PIN / pairing-lookup rate limits, 0007) and `device_mutes` (a caregiver stops following one pillbox, 0012) (enums as VARCHAR + CHECK) | `Backend/migrations/NNNN_*.sql`, tracked in `backend_schema_migrations` |
 
 Rules that follow from this:
 - Backend treats the five account tables as read-only (it reads user profile, language and `push_tokens` to deliver notifications). It never runs DDL on them.
-- Prisma never models the thirteen Backend tables (twelve ERD/domain tables plus `attempt_counters`).
+- Prisma never models the fourteen Backend tables (twelve ERD/domain tables plus `attempt_counters` and `device_mutes`).
 - Backend tables may reference `users.id` with foreign keys; that is fine, the FK is authored in Backend SQL.
 
 ## Auth flow (as designed)
@@ -40,7 +40,7 @@ Items marked **Decided** describe what the code already does: follow it. The oth
    - `Mobile/vercel.json` builds the Expo web server output (`expo export --platform web`, `web.output: "server"` in `app.json`) and routes every request through `Mobile/api/index.js` (`expo-server/adapter/vercel`), so the Expo API routes under `src/app/api/` run as one Vercel function. `scripts/copy-prisma-engine.js` copies Prisma's `rhel-openssl-3.0.x` query engine (`binaryTargets` in `prisma/schema.prisma`) into that function. Setup and environment variables: `Mobile/README.md`, "Deploy the web app and auth API to Vercel".
    - Native builds call the hosted auth API through `EXPO_PUBLIC_API_URL`; the web app calls it on the same origin.
    - Keep auth logic in framework-agnostic modules under `Mobile/src/server/` so it can still move into FastAPI later without a rewrite.
-   - Not decided: where the **Backend** (FastAPI) is hosted. It must stay one process (`Backend/CLAUDE.md`), so it cannot be a serverless function.
+   - Backend (FastAPI) host. **Decided (7 Dec 2026): Render** (`render.yaml` + `Backend/Dockerfile`, one instance), because it must stay one always-on process (`Backend/CLAUDE.md`). Not deployed yet: Render asked for card verification at sign-up and no team member has a card (card-free fallback: Railway Free, see `docs/DEPLOY_BACKEND.md`). Until it is deployed, a Vercel project (`mpc-backend`, zero-config FastAPI from `Backend/app/main.py`, no config in the repo), and the hosted web app points at it. REST and WebSockets answer there, but `/health` reports no background loops, so the rules engine and the presence sweep do not run (a dose still becomes MISSED when the pillbox itself sends `ALARM_TIMEOUT`, but a pillbox that is off or offline produces no `DOSE_MISSED` and no `DEVICE_OFFLINE`), and a command or `/ws/app` push only reaches sockets held by the same function instance. After the Render deploy, point `EXPO_PUBLIC_PILLBOX_API_URL` (Vercel and EAS) and `PILLCARE_BACKEND_URL` (emulator) at it. Evidence and steps: `docs/DEPLOY_BACKEND.md`.
 
 4. **Google verification path. Decided.**
    - The app signs in with Google through Supabase Auth; `src/app/api/auth/google+api.ts` verifies the Supabase user with the admin client (`SUPABASE_SECRET_KEY`), maps it into `users` + `auth_identities` (`supabase_user_id`), and issues the app's own tokens.

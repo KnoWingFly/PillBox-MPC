@@ -45,7 +45,7 @@ Permission and rule syntax confirmed from the official docs on 23 Oct 2026: a `B
 - Expo API routes hosted on Vercel (`Mobile/vercel.json`, Nov 2026): the configuration is in the repo, but these guides did not run a deployment.
 
 ## Open decisions (see `architecture.md`)
-Where the Backend (FastAPI) is hosted, and the device secret label in the mockups. (Decided: JWT sharing, Google verification, error body shape, auth server hosting on Vercel, `409 CANNOT_REMOVE_OWNER` for OWNER account deletion, `notify_on_taken` default TRUE.)
+The device secret label in the mockups. (Decided: Backend hosting on Render, 7 Dec 2026, not deployed yet; until then it runs on Vercel `mpc-backend` without its background loops, see `architecture.md` item 3. Also decided: JWT sharing, Google verification, error body shape, auth server hosting on Vercel, `409 CANNOT_REMOVE_OWNER` for OWNER account deletion, `notify_on_taken` default TRUE.)
 Project-wide status, open bugs and the to-do list: `docs/PROJECT_STATUS.md`.
 
 ## Contract and schema links

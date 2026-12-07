@@ -396,6 +396,8 @@ Pesan error dibuat singkat dan bisa ditindaklanjuti:
 | 4 | `feat(mobile): link members from settings and relabel roles` | `settings-tab.tsx` (kartu anggota), `strings.ts` (label baru dan semua teks), lencana "Hanya lihat" |
 | 5 *(R2)* | `feat(mobile): join an elderly profile with an invitation code` | `src/components/members/code-input.tsx`, layar konfirmasi, tautan di kartu Hubungkan Pillbox |
 
+Nama file di tabel ini adalah rencana. Implementasinya memakai dialog, bukan sheet: `member-actions-dialog.tsx`, `role-info-dialog.tsx`, `invite-dialog.tsx`, dan `join-code-dialog.tsx` (menggantikan `code-input.tsx`). Per 7 Des 2026 folder `src/components/members/` juga memuat `caregivers-section.tsx` dan `caregivers-sheet.tsx` (bagian Caregiver di Pengaturan) serta `avatar-stack.tsx`.
+
 Aturan dari `Mobile/CLAUDE.md` yang wajib diikuti:
 - Semua teks di `src/constants/strings.ts`.
 - Warna dari token, tanpa hex baru.
