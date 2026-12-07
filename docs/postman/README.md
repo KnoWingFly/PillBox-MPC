@@ -7,7 +7,7 @@ Referensi lengkap seluruh endpoint HTTP PillCare dalam format Postman Collection
 | `PillCare.postman_collection.json` | 81 request dalam 14 folder: 65 operasi backend FastAPI, 14 operasi server auth, dan 2 request di folder *Access control demo* |
 | `PillCare-Local.postman_environment.json` | Environment lokal: URL server dan variabel rahasia (kosong) |
 
-> **Status per 3 Des 2026.** Semua 65 operasi backend ada di koleksi (dicocokkan dengan `app.openapi()`). Tambahan 3 Des: *Devices › Stop alarm*, *Mute pillbox*, *Unmute pillbox*; folder *Caregivers & Roles*: ubah akses dan 5 request undangan berkode; *Provisioning › Factory reset device*. *Add caregiver* (undangan lewat email) dihapus karena route-nya sudah tidak ada. Contoh *List devices* (`is_muted`, pagination), *List caregivers* (objek halaman), *Unpair device* (`purge_my_notifications`), filter `device_id` di notifikasi, dan `remember` di login ikut diperbarui.
+> **Status per 3 Des 2026.** Semua 65 operasi backend ada di koleksi (dicocokkan dengan `app.openapi()`). Tambahan 3 Des: *Devices › Stop alarm*, *Mute pillbox*, *Unmute pillbox*; folder *Caregivers & Roles*: ubah akses dan 5 request undangan berkode; *Provisioning › Factory reset device*. *Add caregiver* (undangan lewat email) dihapus karena route-nya sudah tidak ada. Contoh *List devices* (`is_muted`, pagination), *List caregivers* (objek halaman), *Unpair device* (`purge_my_notifications`), filter `device_id` di notifikasi, dan `remember` di login ikut diperbarui. Tambahan 7 Des: filter rentang tanggal `created_from`/`created_before` di *Notifications › List notifications*.
 
 ## Memakai koleksi
 

@@ -12761,6 +12761,18 @@
                   "description": "Opsional. Hanya feed satu pillbox (ditambah notifikasi tingkat lansia tanpa perangkat). `unread_count` ikut filter ini."
                 },
                 {
+                  "key": "created_from",
+                  "value": "2026-12-01T00:00:00%2B07:00",
+                  "disabled": true,
+                  "description": "Opsional. Hanya notifikasi yang dibuat pada atau setelah waktu ini (ISO 8601 wajib dengan offset; tulis `+` sebagai `%2B`). Rentang setengah terbuka `[created_from, created_before)`. Seperti `tab`, hanya mempersempit `data`/`total`, bukan `unread_count`."
+                },
+                {
+                  "key": "created_before",
+                  "value": "2026-12-08T00:00:00%2B07:00",
+                  "disabled": true,
+                  "description": "Opsional. Hanya notifikasi yang dibuat sebelum waktu ini (ISO 8601 wajib dengan offset). Harus lebih besar dari `created_from`, jika keduanya diisi; jika tidak, `422 VALIDATION_ERROR`."
+                },
+                {
                   "key": "page",
                   "value": "1",
                   "description": "Nomor halaman, mulai 1."
@@ -12808,6 +12820,18 @@
                       "value": "{{device_id}}",
                       "disabled": true,
                       "description": "Opsional. Hanya feed satu pillbox (ditambah notifikasi tingkat lansia tanpa perangkat). `unread_count` ikut filter ini."
+                    },
+                    {
+                      "key": "created_from",
+                      "value": "2026-12-01T00:00:00%2B07:00",
+                      "disabled": true,
+                      "description": "Opsional. Hanya notifikasi yang dibuat pada atau setelah waktu ini (ISO 8601 wajib dengan offset; tulis `+` sebagai `%2B`). Rentang setengah terbuka `[created_from, created_before)`. Seperti `tab`, hanya mempersempit `data`/`total`, bukan `unread_count`."
+                    },
+                    {
+                      "key": "created_before",
+                      "value": "2026-12-08T00:00:00%2B07:00",
+                      "disabled": true,
+                      "description": "Opsional. Hanya notifikasi yang dibuat sebelum waktu ini (ISO 8601 wajib dengan offset). Harus lebih besar dari `created_from`, jika keduanya diisi; jika tidak, `422 VALIDATION_ERROR`."
                     },
                     {
                       "key": "page",
