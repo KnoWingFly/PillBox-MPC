@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState, Platform } from 'react-native';
 
 import { AppConfig } from '@/config';
-import { COOKIE_SESSION_MARKER, UI_PREVIEW_USER } from '@/constants/auth';
+import { COOKIE_SESSION_MARKER } from '@/constants/auth';
 import { Strings } from '@/constants/strings';
 import { usePolling } from '@/hooks/use-polling';
 import { authApi, deviceTimezone, type RegisterInput } from '@/lib/api/auth';
@@ -123,12 +123,6 @@ export default function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // Dev-only UI preview: no server, no stored session.
-      if (AppConfig.uiPreview) {
-        setUser({ ...UI_PREVIEW_USER });
-        setStatus('signedIn');
-        return;
-      }
       perfLoginStep('session_restore_started');
       try {
         if (!(await tokenStore.getRefreshToken())) {
