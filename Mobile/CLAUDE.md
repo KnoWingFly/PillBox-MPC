@@ -12,6 +12,8 @@ Before touching an Expo or React Native API, read the version in `package.json` 
 
 Everything else (sections B-G) is served by `Backend/` at `EXPO_PUBLIC_PILLBOX_API_URL` + `/api/v1`. When that variable is unset the dashboard runs on in-memory mock data (`lib/api.ts`). See `docs/ai/architecture.md` for data ownership.
 
+UI preview (dev builds only): `EXPO_PUBLIC_UI_PREVIEW=true` skips sign-in with a fake caregiver (`UI_PREVIEW_USER` in `src/constants/auth.ts`, `AppConfig.uiPreview`); leave `EXPO_PUBLIC_PILLBOX_API_URL` empty so the dashboard uses mock data. It is ignored outside `__DEV__`; never rely on it for anything but editing screens.
+
 ## Commands (package.json scripts)
 - `pnpm install`, `pnpm start` (`expo start`)
 - Lint: `pnpm exec expo lint src lib components context`. Plain `pnpm lint` fails ("No files matching the pattern .../Mobile/app") because routes live in `src/app/`. As of 3 Dec 2026 lint reports no errors, and CI (`.github/workflows/ci.yml`) runs it with the typecheck; keep it clean.
@@ -22,12 +24,16 @@ Everything else (sections B-G) is served by `Backend/` at `EXPO_PUBLIC_PILLBOX_A
 
 ## Layout (match it; do not mass-move)
 ```
-src/app/                  Expo Router routes: _layout.tsx, index.tsx (pillbox dashboard), onboarding, auth/*, elderly/*
+src/app/                  Expo Router routes: _layout.tsx, index.tsx (pillbox dashboard), onboarding, auth/*,
+                          elderly/ (index = profile list, new, [id]/edit, [id]/members, [id]/schedule)
 src/app/api/              auth server routes (section A), *+api.ts
 src/server/               server-only code for the API routes (never imported by app code)
 src/components/pillbox/   dashboard tabs and feature components; ui.tsx holds the shared primitives
                           (Button, Chip, Card, ScreenHeader, StatusPill, InfoRow, EmptyState, LoadErrorBox, IconBadge, Icon)
-src/components/ui/        generic pieces (app-loading, back-header, brand-header, pager, step-progress, success-sheet, ...)
+src/components/account/   Pengaturan account section (account card, prefs, edit profile, push devices, delete account)
+src/components/elderly/, members/   elderly profile rows and form sections; members screen, invites, caregivers sheet
+src/components/ui/        generic pieces (app-loading, back-header, bottom-sheet, option-sheet, confirm-by-typing-dialog,
+                          pager, step-progress, success-sheet, ...)
 src/hooks/                use-auth, use-notification-feed, use-members, use-polling, use-toast, ...
 src/lib/api/              API client (apiFetch, token refresh, timeouts), auth + setting calls, token-store, error messages
 src/config.ts             AppConfig: every env-driven value (URLs, timeouts, poll intervals, page sizes)

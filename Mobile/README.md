@@ -28,8 +28,14 @@ Backend work the app already expects: `BACKEND_HANDOFF.md`. Project status: `../
    (for example `http://localhost:8000`, or the laptop's LAN IP on a phone) and restart with
    `pnpm exec expo start -c`. When it is empty, the dashboard runs on in-memory mock data (`lib/api.ts`).
 
+5. To work on screens without a database or an account, set `EXPO_PUBLIC_UI_PREVIEW=true` and leave
+   `EXPO_PUBLIC_PILLBOX_API_URL` empty. A development build then skips sign-in and opens the dashboard
+   as a fake caregiver on mock data. The flag is ignored outside development builds; keep it `false`
+   otherwise.
+
 Useful checks: `pnpm exec tsc --noEmit` (typecheck) and `pnpm exec expo lint src lib components context`.
-There is no test runner yet.
+There is no test runner yet; CI (`../.github/workflows/ci.yml`) runs the typecheck and lint on every
+push and pull request.
 
 Database migrations: on the shared database use only `pnpm exec prisma migrate deploy`. Never run
 `prisma migrate dev`, `migrate reset` or `db push` there (see `../docs/ai/architecture.md`, conflict 1).
