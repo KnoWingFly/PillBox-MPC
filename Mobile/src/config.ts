@@ -117,6 +117,11 @@ export const AppConfig = {
   slowLoadingHintMs: intFromEnv(process.env.EXPO_PUBLIC_SLOW_LOADING_HINT_MS, 3_000, 0),
   /** Show developer shortcuts (e.g. "replay onboarding" on the sign-in screen). Dev builds only. */
   showDebugTools: __DEV__,
+  /**
+   * UI preview (dev builds only): skips sign-in and opens the dashboard with a fake caregiver, for
+   * working on screens without a database. Leave PILLBOX_API_URL empty so the dashboard uses mock data.
+   */
+  uiPreview: __DEV__ && process.env.EXPO_PUBLIC_UI_PREVIEW === 'true',
 
   /** true = log "[perf]" timing lines (see src/lib/perf.ts). */
   perfTimingLogs: process.env.EXPO_PUBLIC_PERF_TIMING_LOGS === 'true',

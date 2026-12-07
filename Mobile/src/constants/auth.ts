@@ -13,3 +13,6 @@ export const TOKEN_TRANSPORT_COOKIE = 'cookie';
  * cookie session exists" (not a secret), so a reload knows to restore the session.
  */
 export const COOKIE_SESSION_MARKER = 'httponly-cookie';
+
+/** Fake caregiver shown when AppConfig.uiPreview is on (local UI work only, never a real account). */
+export const UI_PREVIEW_USER = { id: 'ui-preview', full_name: 'Preview Caregiver', email: 'preview@example.invalid' } as const;
