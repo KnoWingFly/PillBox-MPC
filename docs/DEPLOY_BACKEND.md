@@ -1,6 +1,6 @@
 # Hosting Backend (FastAPI)
 
-**Status (7 Des 2026):** keputusan tim: Backend di-hosting di **Render** (langkah di bawah). Render belum di-deploy: saat mendaftar, Render meminta verifikasi kartu dan belum ada anggota tim yang punya (lihat "Kartu" di tabel pilihan). Sementara itu Backend berjalan di **Vercel** (project `mpc-backend`), yang belum memenuhi syarat "satu proses yang terus hidup" (lihat bagian berikut). Dibuat 24 Nov 2026 untuk B4 di `docs/PROJECT_STATUS.md`.
+**Status (7 Des 2026):** keputusan tim: Backend di-hosting di **Render** (langkah di bawah). Render belum di-deploy: saat membuat web service, bahkan dengan instance Free, Render meminta verifikasi kartu (otorisasi sementara $1, tidak ditagih) dan belum ada anggota tim yang punya (lihat "Kartu" di tabel pilihan). Sementara itu Backend berjalan di **Vercel** (project `mpc-backend`), yang belum memenuhi syarat "satu proses yang terus hidup" (lihat bagian berikut). Dibuat 24 Nov 2026 untuk B4 di `docs/PROJECT_STATUS.md`.
 
 ## Syarat yang menentukan pilihan host
 
@@ -37,7 +37,7 @@ Keputusan (7 Des): deploy ke Render dengan `render.yaml` di bawah, lalu ganti `E
 |---|---|---|
 | File di repo | `render.yaml` (root) + `Backend/Dockerfile` | `Backend/Dockerfile` saja |
 | Paket gratis | Ada. **Tidur setelah 15 menit tanpa trafik masuk**, bangun sekitar 1 menit. Heartbeat pillbox yang menyala (tiap 15 detik) membuatnya tetap bangun | Ada (dicek 7 Des 2026): paket Free, kredit pemakaian $5 per bulan. Tidur setelah 5–10 menit tanpa trafik **keluar**; loop latar yang terus memanggil database kemungkinan membuatnya tetap bangun dan terus memakai kredit. Akun perlu diverifikasi lewat GitHub agar akses jaringan keluar (Supabase, Expo Push) tidak dibatasi |
-| Kartu | Dokumen resmi tidak mewajibkan kartu untuk instance Free, tetapi akun baru dilaporkan tetap diminta verifikasi kartu (transaksi $1). Kartu **debit** diterima. Pasti meminta pembayaran: Blueprint tanpa `plan` (default `0.5c-512mb`, berbayar), membuat workspace baru, atau mengundang anggota (Hobby hanya 1 anggota) | Tidak perlu |
+| Kartu | Dokumen resmi tidak mewajibkan kartu untuk instance Free, tetapi akun tim tetap diminta verifikasi kartu saat membuat web service Free (dicek 7 Des; otorisasi sementara $1, tidak ditagih). Kartu **debit** diterima. Pasti meminta pembayaran: Blueprint tanpa `plan` (default `0.5c-512mb`, berbayar), membuat workspace baru, atau mengundang anggota (Hobby hanya 1 anggota) | Tidak perlu |
 | Migrasi otomatis sebelum deploy | Hanya paket berbayar (`preDeployCommand`) | Ada (*pre-deploy command* di dashboard) |
 | Region dekat | `singapore` | Pilih Asia Tenggara di dashboard |
 
